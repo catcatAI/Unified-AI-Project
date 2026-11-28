@@ -46,7 +46,10 @@ class QwenRMT(nn.Module):
         d = base.config.hidden_size
         self.mem = nn.Parameter(torch.randn(memory, d) * 0.02)
         self.mem_write = nn.Linear(d, d, bias=False)
-        self.mem_readout = nn.Linear(d, base.config.vocab_size, bias=False)
+        # CODE_VOCAB = 36 chars; decode memory through a small bottleneck,
+        # not Qwen's 151k lm_head (that head is 155M trainable params and
+        # made each CPU backward 18s).
+        self.mem_readout = nn.Sequential(nn.Linear(d, d, bias=False), nn.Linear(d, 36, bias=False))
 
     @property
     def device(self):
@@ -73,6 +76,7 @@ def main() -> int:
     p.add_argument("--memory", type=int, default=32)
     p.add_argument("--max-len", type=int, default=256)
     p.add_argument("--lr", type=float, default=1e-4)
+    p.add_argument("--freeze-base", action="store_true", default=False)
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
     p.add_argument("--device", choices=("xpu", "cpu", "cuda"), default="xpu")
     p.add_argument("--out", default=str(REPO / "data" / "intelligence_reports" / "qwen_rmt.json"))
@@ -102,6 +106,9 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     model = QwenRMT(base, args.memory).to(torch.device(args.device))
+    if args.freeze_base:
+        for param in base.parameters():
+            param.requires_grad = False
     model.train()
     opt = torch.optim.AdamW([x for x in model.parameters() if x.requires_grad], lr=args.lr)
     rng = random.Random(20261128)
@@ -132,9 +139,17 @@ def main() -> int:
                 if synth and code and turn_idx == 0:
                     code_ids = enc(code)[: args.memory]
                     written = model.mem_readout(state[0, : len(code_ids)])
+                    # code string chars -> 0..35 (0-9 then A-Z)
+                    targets = torch.tensor(
+                        [
+                            (ord(ch) - ord("0")) if ch.isdigit() else (ord(ch) - ord("A") + 10)
+                            for ch in code[: len(code_ids)]
+                        ],
+                        dtype=torch.long,
+                        device=model.device,
+                    )
                     total = total + nn.functional.cross_entropy(
-                        written.reshape(-1, written.shape[-1]),
-                        torch.tensor(code_ids, dtype=torch.long, device=model.device),
+                        written.reshape(-1, written.shape[-1]), targets
                     )
                 turns_seen += 1
         (total / args.batch).backward()
