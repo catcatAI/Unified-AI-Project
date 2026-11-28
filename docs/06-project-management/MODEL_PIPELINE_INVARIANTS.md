@@ -84,3 +84,17 @@ embedding 收到完全不同語意的 id（我方 BPE id 1=`<bos>`，Qwen id
 | state gate zero/random | 0/30                            | 0/0              |
 | RMT 參數               | 59M（d512/l4/K32）              | 59M              |
 | 語言 loss              | < ln(vocab) 且持續下降          | 5–10（收斂不足） |
+
+## 6. 一個模型同時達成 state 與對話（2026-11-29）
+
+`train_qwen_rmt.py`：Qwen3-0.6B 預訓練語言能力 + RMT memory
+token/write/read 都在**同一份權重**內（base 凍結以省算力；memory 相關參數訓練）。
+
+| 量                   | 結果                                                                           |
+| -------------------- | ------------------------------------------------------------------------------ |
+| state 消融（留下集） | real **23/30**、zero 0、random 0，gate **pass**                                |
+| 自然對話             | 「天空為什麼是藍色的?」→ 散射解釋；「法國的首都是哪裡？」→「巴黎」；笑話有內容 |
+| 限制                 | 部分回答仍覆述問題或重複（「我是一名學生…」loop）；正確率未達外部及格線        |
+
+checkpoint：`data/models/angela_qwen_rmt`（gitignored）。訓練 8,000 步、XPU、每 500 步存 checkpoint；eval 必須用與訓練同一 PEFT 包裝和 Qwen
+tokenizer。這是最接近「一個模型、一個 state、能對話、state 影響可測」的里程碑，但**尚非完成**：仍需消除重複、提高正确率、接上聊天路徑與正式評測。
