@@ -77,6 +77,7 @@ def main() -> int:
     p.add_argument("--max-len", type=int, default=256)
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--freeze-base", action="store_true", default=False)
+    p.add_argument("--save-every", type=int, default=0, help="checkpoint every N steps (0=off)")
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
     p.add_argument("--device", choices=("xpu", "cpu", "cuda"), default="xpu")
     p.add_argument("--out", default=str(REPO / "data" / "intelligence_reports" / "qwen_rmt.json"))
