@@ -97,9 +97,10 @@ def main() -> int:
     # from C is memory mechanism (C is the same weights + RMT state).
     plain = peft
     report = {
-        k: {"correct": 0, "tokens": [], "latency": [], "samples": []}
+        k: {"correct": 0, "tokens": [], "seq_tokens": [], "latency": [], "samples": []}
         for k in ("A_full_context", "B_external_summary", "C_internal_state")
     }
+    mem_extra = 2 * int(payload.get("memory", 32))  # read_mem + write_mem per forward
 
     for _ in range(args.samples):
         session, value = fresh_fact(rng, diverse=True, heldout=True)
@@ -132,13 +133,14 @@ def main() -> int:
         got_c = gen(rmt, ids_c, state)
         lc = time.perf_counter() - t0
 
-        for key, got, ids, lat in (
-            ("A_full_context", got_a, ids_a, la),
-            ("B_external_summary", got_b, ids_b, lb),
-            ("C_internal_state", got_c, ids_c, lc),
+        for key, got, ids, lat, extra in (
+            ("A_full_context", got_a, ids_a, la, 0),
+            ("B_external_summary", got_b, ids_b, lb, 0),
+            ("C_internal_state", got_c, ids_c, lc, mem_extra),
         ):
             report[key]["correct"] += int(value in got)
             report[key]["tokens"].append(len(ids))
+            report[key]["seq_tokens"].append(len(ids) + extra)
             report[key]["latency"].append(lat)
             if len(report[key]["samples"]) < 3:
                 report[key]["samples"].append({"gold": value, "got": got[:80]})
@@ -147,12 +149,13 @@ def main() -> int:
     for key, r in report.items():
         summary[key] = {
             "correct": f"{r['correct']}/{args.samples}",
-            "mean_input_tokens": round(sum(r["tokens"]) / args.samples, 1),
+            "mean_prompt_tokens": round(sum(r["tokens"]) / args.samples, 1),
+            "mean_model_seq_tokens": round(sum(r["seq_tokens"]) / args.samples, 1),
             "mean_latency_s": round(sum(r["latency"]) / args.samples, 3),
             "samples": r["samples"],
         }
-    ta = summary["A_full_context"]["mean_input_tokens"]
-    tc = summary["C_internal_state"]["mean_input_tokens"]
+    ta = summary["A_full_context"]["mean_model_seq_tokens"]
+    tc = summary["C_internal_state"]["mean_model_seq_tokens"]
     ca = report["A_full_context"]["correct"]
     cc = report["C_internal_state"]["correct"]
     supported = tc < 0.6 * ta and cc >= 0.7 * ca
@@ -162,9 +165,10 @@ def main() -> int:
             "samples": args.samples,
             "seed": args.seed,
             "mechanisms": summary,
-            "input_token_ratio_C_over_A": round(tc / ta, 3) if ta else None,
+            "model_seq_token_ratio_C_over_A": round(tc / ta, 3) if ta else None,
             "saves_context_hypothesis_supported": supported,
-            "pre_registered": "C tokens < 60% of A AND C correct >= 70% of A",
+            "pre_registered": "C actual model-seq tokens < 60% of A AND C correct >= 70% of A",
+            "note_why": "prompt tokens hid that RMT adds 2*memory tokens per forward; measure real seq",
             "note": "frozen knowledge items were rejected for this comparison: they need no memory",
             "core_score_changed": False,
             "seconds": round(time.time() - began, 1),
