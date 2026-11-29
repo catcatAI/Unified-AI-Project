@@ -72,11 +72,13 @@ Native State Container（每架构一份）
 
 ## 6. 後續計畫（由小而大，每一步可證偽）
 
-### P0 — 先完成正在跑的 read gate（不是新方向，是目前瓶頸）
+### P0 — read gate（不是新方向，是目前瓶頸）
 
-- 背景：2,000 步 gate 訓練在跑；smoke 已雙向過（fact
-  27/30、正式題非空 15/15、正確 9/15）。
-- 完成後獨立驗證（不同種子、讀已存 adapter），两面都穩才算修好。
+- 2,000 步訓練完成（in-memory 雙向過：fact
+  27/30、正式題非空 15/15、正確 10/15；`qwen_rmt_gate.json`），小 adapter 已抽出（`angela_qwen_rmt_gate_adapter/adapter.pt`，12.68MB、118
+  keys 含 `mem_gate`）。
+- **獨立驗證在跑**（`verify_qwen_rmt_gate.py`，不同種子
+  `20261201`、讀已存adapter）；兩面都穩才算修好，若只一面過就如實記未過。
 - **理由**：若模型對一般題連 answer 都沒有，做跨架構容器只是把問題搬來搬去。
 
 ### P1 — u-state 的最小定義（同架構內先驗證）
