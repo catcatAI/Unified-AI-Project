@@ -1,0 +1,62 @@
+<!--
+  FILE_PATH: docs/06-project-management/RESEARCH_LITERATURE_MAP_2026-11-30.md
+  FILE_TYPE: documentation
+  PURPOSE: 把我們踩過的問題對應到可查證的論文，標出可參考與找不到之處
+  VERSION: 1.0.0-dev
+  STATUS: active
+  LANGUAGE: zh-TW
+  LAST_MODIFIED: 2026-11-30
+-->
+
+# 研發路線 vs 文獻對照（2026-11-30 查證）
+
+> 我們這段歷程很像在重走 AI 記憶研究路線：memory token
+> → 門控 → 多筆覆蓋 → 容量甜蜜點 → 資料特徵 → 狀態治理。以下逐項對應到**已 webfetch 查證**的論文，標清楚哪些有現成參考、哪些沒有，避免再自己摸索或错误宣稱原創。
+
+## 1. 已查證論文（全文連結 + 技術核心）
+
+| 論文             | 出處                                           | 技術核心（查證所得）                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RMT              | Bulatov et al., NeurIPS 2022, arXiv:2207.06881 | segment-level memory tokens，梯度經 memory state 跨段回流；模型**學會**控制 memory 操作                                                                                                                 |
+| MEMORYLLM        | Wang et al., ICML 2024, PMLR 235:50453         | Transformer + 固定容量 latent memory pool，可自我更新，近百萬次更新不退化                                                                                                                               |
+| MemoryAgentBench | Hu et al., 2025/2026, arXiv:2507.05257         | 四能力：精確檢索／測試時學習／遠距理解／**選擇性遺忘**；現有方法都沒同時 mastery                                                                                                                        |
+| LRT              | Huang et al., Microsoft Research, May 2026     | 重用前 token 的 high-level hidden state 當 recurrent memory；**interleaved parallel training** 讓 recurrence 被訓練；僅 +0.3% 參數                                                                      |
+| Always-On Agents | Ding et al., 2026, arXiv:2606.30306            | 435 篇：六診斷軸（authority/scope/mutability/provenance/recoverability/actionability）＋生命週期（write/validate/organize/retrieve/act/update/**forget/audit/rollback**）；文献偏重累積檢索，輕治理恢復 |
+
+## 2. 我們踩過的問題 → 文献對應
+
+| 我們的现象                                   | 對應文献                                                      | 找到的參考                                            | 還缺的                             |
+| -------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------- |
+| mem anchor 對一般題 first-EOS 15/15          | RMT 的「學會控制 memory 操作」                                | read gate 的設計（我們已做）                          | 無                                 |
+| 單次用 state 比 context 貴，重用 ≥8 次才划算 | MEMORYLLM 的自我更新                                          | 攤提模型 E1b                                          | 大容量 pool training 我們沒做      |
+| LRT hidden state 不重訓 0/30                 | LRT 的 interleaved parallel training                          | **修正 E1c 結論：不是不值得，是沒訓練**               | 專門訓練 recurrence，我們沒做      |
+| 多筆寫入互相干擾（R2 1/30、CORR 2/30）       | MemoryAgentBench 的 test-time learning / selective forgetting | CORR 随 multiwrite 上升到 11/30                       | 未達共存門檻 R4                    |
+| 覆蓋 vs 共存似乎取捨                         | 甜蜜點曲線（我們自己的資料）                                  | iter-1 兩維皆升 → 有甜蜜點                            | 需掃描定位（進行中）               |
+| 訓練語料沒有多特徵句子                       | 使用者直覺 + LRT reused hidden                                | 合成 packed data                                      | 掃描中                             |
+| 狀態的來源/信心/矛盾/ rollback               | Always-On Agents 六軸                                         | 我們 u-state 法位已含 source/confidence/contradiction | recoverability/rollback **尚未做** |
+| 核心分口徑分裂                               | 我們自己的統一智能定義                                        | 改裝模型分 sibling                                    | 核心分仍 0.00（人為決定）          |
+
+## 3. 修正過早結論
+
+1. **E1c「candidate_worth_training:
+   false」**：我當初訂「不重訓 ≥8/30 才值得」，但 LRT 論文示範 recurrence 需**專門訓練**才有能力（+0.3% 參數、interleaved
+   parallel
+   training）。所以 0/30 的正確解讀是「需訓練」，不是「不值得」。此結論已過早，修正。
+2. **§20「覆蓋 vs 共存是架構取捨」**：三點曲線顯示 iter-1 兩維皆升，是劑量甜蜜點不是必然取捨（已於 §21 修正）。
+
+## 4. 明確找不到的（不要假裝有參考）
+
+- **跨架構（Transformer→SNN）state 無損遷移**：查到的文献都沒提供通用解法，MEMORYLLM/LRT 都是同一架構內。这是我们真正原創的難題，须自己驗證。
+- **主觀意識／身份連續**：Always-On
+  Agents 明確只談功能連續性，不談意識。我們也不該宣称。
+- **本地 0.6B + 32×1024 state 的甜蜜點具體數值**：文献沒有，須自己掃。
+
+## 5. 下一步對應文献的行動
+
+| 行動                                | 文献依據                          | 狀態                     |
+| ----------------------------------- | --------------------------------- | ------------------------ |
+| 甜蜜點掃描（facts × packed）        | 我們自己的曲線 + 使用者直覺       | 進行中                   |
+| 若掃描找到甜蜜點，升級 adapter      | iter-1 已接近                     | 待掃描                   |
+| LRT recurrence 訓練（若甜蜜點不足） | LRT interleaved parallel training | 候選，不開大訓練前先小測 |
+| u-state 補 recoverability/rollback  | Always-On Agents 六軸             | 待做（非訓練）           |
+| Core score 要不要計入改裝模型分     | 人為定義決定                      | 待裁決                   |

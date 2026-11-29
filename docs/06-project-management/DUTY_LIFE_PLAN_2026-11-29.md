@@ -458,3 +458,39 @@ State 路由；(C) 接受取捨，把 R4 上限如實記為已知限制，不再
 假說：多特徵訓練資料（一條 turn 同時教時間/情緒/覆蓋）可能讓共存與覆蓋一起上升，而非互相擠——因為 state 學的是「關係結構」而不是「一個 slot 一個 fact」。
 
 下一步（不默默做）：先做**單因素掃描**（固定起點/步數/lr，只變facts-per-session 或只變多特徵比例），找甜蜜點；再判斷是否需要多特徵 generator。核心分/改裝分不變。
+
+## 22. 甜蜜點掃描設計（跑前登記，2026-11-29）
+
+使用者指出單點測繪不可靠，要求用不同組合畫曲面。為避免重蹈 §20「同時改四因素」的錯，掃描固定：起點=gate
+adapter、steps=200、sessions=3000、batch=1、max-len=96、lr=1e-4、synthetic-ratio=0.5、device=cpu。
+
+只掃兩因素（2×4=8 格）：
+
+- `facts-per-session` ∈ {2, 3, 4, 5}
+- `packed` ∈ {False, True}
+  - False = 現行：k 個分開的 teach turn
+  - True = 使用者的「一條數據帶複數特徵」：k 筆塞進**一條** teach
+    turn（逗號/分號連接），仍逐題問，讓同一 probe 可量
+
+每格 train 完立刻用
+`probe_state_accumulation.py`（種子 20261206）量R1/R2/R4/R6/CORR/集合外。甜蜜點定義（跑前訂）：**balanced
+= min(共存, 覆蓋)** 最大者，其中 共存 = (R2+R4)/2、覆蓋 =
+CORR；平手取 facts 小者。不因看到數字改定義、不補跑額外格。
+
+8 格在 200 步下每格約 5–10 分鐘，背景跑。
+
+## 23. 文獻對應（2026-11-30，webfetch 查證）
+
+查了 RMT / MEMORYLLM / MemoryAgentBench / LRT / Always-On Agents，逐項對應見
+`RESEARCH_LITERATURE_MAP_2026-11-30.md`。兩個過早結論修正：
+
+1. **E1c「candidate_worth_training:
+   false」錯了**：LRT 論文示範 recurrence 需專門訓練（interleaved parallel
+   training,
+   +0.3% 參數）才有能力。所以 LRT 不重訓 0/30 的正確解讀是「需訓練」，不是「不值得」。
+2. **§20「覆蓋 vs 共存是架構取捨」錯了**：§21 三點曲線顯示 iter-1 兩維皆升，是甜蜜點不是必然取捨。
+
+明確找不到的：跨架構 state 無損遷移（文献都在同架構內）、主觀意識、本地 0.6B+32×1024 的甜蜜點具體值（须自己掃）。不冒充有參考。
+
+甜蜜點 8 格掃描（facts 2-5 × packed False/True）背景跑中，跑前定義
+`balanced=min(共存,覆蓋)`，不看到數字改定義。

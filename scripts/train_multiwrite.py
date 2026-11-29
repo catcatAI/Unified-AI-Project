@@ -45,7 +45,7 @@ BASE = REPO / "data" / "models" / "qwen3-0.6b"
 CORPUS = REPO / "data" / "core_corpus"
 
 
-def multi_fact_session(rng: random.Random, k: int):
+def multi_fact_session(rng: random.Random, k: int, packed: bool = False):
     attrs = list(ATTRS)
     facts = []
     for _ in range(k):
@@ -53,9 +53,15 @@ def multi_fact_session(rng: random.Random, k: int):
         value = rng.choice(ATTRS[attr])
         facts.append((who, attr, value))
     turns: List[Tuple[str, str]] = []
+    if packed:
+        # User's "one datum carries multiple features": one teaching turn with
+        # all k facts joined, then the same k questions.
+        joined = "；".join(f"{who}的{attr}是{value}" for who, attr, value in facts) + "。"
+        turns.append((f"記住：{joined}", "記住囉！"))
+    else:
+        for who, attr, value in facts:
+            turns.append((f"記住：{who}的{attr}是{value}。", "記住囉！"))
     for who, attr, value in facts:
-        turns.append((f"記住：{who}的{attr}是{value}。", "記住囉！"))
-    for who, attr, value in facts:  # ask in a different order
         turns.append((f"{who}的{attr}是什麼？", value))
     return turns
 
@@ -70,6 +76,9 @@ def main() -> int:
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
     p.add_argument("--facts-per-session", type=int, default=3)
+    p.add_argument(
+        "--packed", action="store_true", help="teach all facts in ONE turn (multi-feature datum)"
+    )
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="xpu")
     p.add_argument("--save-every", type=int, default=500)
     p.add_argument(
@@ -128,7 +137,7 @@ def main() -> int:
         total = 0.0
         for _ in range(args.batch):
             if rng.random() < args.synthetic_ratio:
-                session = multi_fact_session(rng, args.facts_per_session)
+                session = multi_fact_session(rng, args.facts_per_session, packed=args.packed)
             else:
                 session = sessions[rng.randrange(len(sessions))]
             state = None
@@ -174,6 +183,7 @@ def main() -> int:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "steps": args.steps,
         "facts_per_session": args.facts_per_session,
+        "packed": args.packed,
         "pre_registered": "R1 >= 24/30 AND R4 >= 12/30 (R4 baseline 1/3) AND out-of-set drops",
         "note": "evaluation via scripts/probe_state_accumulation.py on the saved adapter",
     }
