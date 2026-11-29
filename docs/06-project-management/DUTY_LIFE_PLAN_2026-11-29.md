@@ -240,3 +240,37 @@ state 完全不帶 fact 內容。LRT 不是「已可用」的替代，是「需�
 
 根因由 `state_accumulation` 隔離（見 §10.2）：RMT write
 head 多次寫入互相干擾。一日都撐不住，七日測試在此缺陷下無意義，維持往後。
+
+## 11. 使用者假說：write token 強度一致是否造成覆蓋？
+
+### 11.1 機制查證（支援假說的結構面）
+
+`train_qwen_rmt.py::forward`：
+
+```python
+new_state = self.mem_write(hs[:, self.memory + n :, :])  # 32 write tokens → state
+```
+
+32 個 write
+token 各自經同一個線性層投影，**沒有注意力加權、沒有位置區分「哪個是核心 token」、沒有聚合**——所有尾端 token 強度一致。使用者直覺「一句話的核心 token 與其他 token 強度一致」在結構上成立。
+
+### 11.2 探針（`probe_write_strength.py`，8 題）— 事後放大救不回
+
+設計：先教目標 fact（確認 state 當下記得住，eligibility=0 跳過），再用無關 fact 覆蓋，比較：
+
+| arm                          | 覆蓋後命中 |
+| ---------------------------- | ---------- |
+| baseline                     | 0/8        |
+| capacity_pad（補 memory 列） | 0/8        |
+| intensity_all（state ×2）    | 0/8        |
+| intensity_last（最後列 ×3）  | 0/8        |
+
+**結論**：所有「覆蓋前會、覆蓋後不會」的題目，事後放大強度或加容量都救不回來。資訊是在
+**write 當下**被抹掉，不是被低估。所以修法必須在寫入時學會選擇性／加權（正好是正在跑的
+`train_multiwrite` 做的事），不是事後調整 state。
+
+### 11.3 XPU device lost（如實）
+
+`train_multiwrite` XPU 版在 step 0 即
+`UR_RESULT_ERROR_DEVICE_LOST`，已終止；改 CPU 重跑（smoke step 0
+loss=4.27，可行）。這是硬體，不是方法失敗。
