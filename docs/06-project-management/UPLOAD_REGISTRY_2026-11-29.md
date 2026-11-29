@@ -83,7 +83,10 @@ face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
   `https://github.com/catcatAI/Unified-AI-Project`
   的相對應源檔（訓練腳本、驗證器、上傳登錄表）。
 - 差異對照表：
-  [`HF_MODEL_RELEASES.md` §0](../03-technical-architecture/HF_MODEL_RELEASES.md)。
+  [`HF_MODEL_RELEASES.md` §0](../03-technical-architecture/HF_MODEL_RELEASES.md)；
+  **HF 上傳時間／commit 與 GitHub 提交的成對關係**見同文件 §3（例如 `tln`
+  的上傳比產生腳本提交晚 39 秒；`angela`
+  的 card 更新比 adapter 驗證完成晚 19 秒）。
   **兩者基底同為 Qwen3-0.6B，但不是同一個模型**：前者是標準 PEFT
   LoRA（無 state），後者才有 RMT 內部 state。
 

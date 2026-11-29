@@ -21,13 +21,14 @@
 
 ## 1. `Lin023/tln-qwen3-finetuned`（PEFT LoRA adapter，Qwen3-0.6B 微調）
 
-| 項目                                                          | 內容                                                                                                            |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| HF repo                                                       | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned)（public）                     |
-| HF model card                                                 | [`README.md`](https://huggingface.co/Lin023/tln-qwen3-finetuned/blob/main/README.md)（2026-11-29 改為如實內容） |
-| 建立時間                                                      | 2026-11-25T09:24:55+00:00                                                                                       |
-| 基底模型                                                      | `Qwen/Qwen3-0.6B`（`library_name: peft`）                                                                       |
-| 本地來源（GitHub 版本控制內；`data/` 目錄為 gitignored 資料） | `data/models/qwen3-0.6b-finetuned/`                                                                             |
+| 項目                                                          | 內容                                                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| HF repo                                                       | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned)（public）                                           |
+| HF model card                                                 | [`README.md`](https://huggingface.co/Lin023/tln-qwen3-finetuned/blob/main/README.md)（2026-11-29 改為如實內容）                       |
+| 建立時間                                                      | 2026-11-25T09:24:55+00:00                                                                                                             |
+| 基底模型                                                      | `Qwen/Qwen3-0.6B`（`library_name: peft`）                                                                                             |
+| 產生腳本（GitHub）                                            | [`scripts/finetune_qwen.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/finetune_qwen.py)（commit `61d155cb1`） |
+| 本地來源（GitHub 版本控制內；`data/` 目錄為 gitignored 資料） | `data/models/qwen3-0.6b-finetuned/`                                                                                                   |
 
 ### 檔案清單（驗證日 2026-11-29：`hf models list Lin023/tln-qwen3-finetuned --tree`）
 
@@ -55,14 +56,15 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 ## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
 
-| 項目            | 內容                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| HF repo         | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（public）                   |
-| HF model card   | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link） |
-| 建立時間        | 2026-11-29                                                                                            |
-| 基底模型        | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                            |
-| 本地來源        | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）                                        |
-| 完整 checkpoint | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                    |
+| 項目               | 內容                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| HF repo            | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（public）                                                       |
+| HF model card      | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link）                                     |
+| 建立時間           | 2026-11-29                                                                                                                                |
+| 基底模型           | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                                                                |
+| 本地來源           | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）                                                                            |
+| 完整 checkpoint    | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                                                        |
+| 產生腳本（GitHub） | [`scripts/train_qwen_rmt.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt.py)（首次納入 `3259a417c`） |
 
 ### 檔案清單
 
@@ -101,3 +103,37 @@ python scripts/verify_qwen_rmt_adapter.py --samples 30
 
 > 量測結果與誠實限制見
 > `docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md` §5。
+
+## 3. 時間與 commit 對應（HF ↔ GitHub，不是巧合）
+
+HF API 回傳 UTC；GitHub `git log --date=iso-strict`
+為 +08:00。換算後可見 **「程式碼提交 → 產出 → HF 上傳 →
+GitHub 索引／card 更新」**是成對發生的。
+
+### 3.1 `tln-qwen3-finetuned`
+
+| 時間（+08:00）                 | 事件                                                  | 對應                                                                                                        |
+| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 2026-11-25 17:24:16            | GitHub `61d155cb1` 加入 `scripts/finetune_qwen.py` 等 | `LoraConfig(r=16, alpha=32, dropout=0.05, target=[q,k,v,o]_proj)`、輸出 `data/models/qwen3-0.6b-finetuned/` |
+| 2026-11-25 17:24:55            | HF initial commit `d1a943ded2`（= 09:24:55Z）         | **距上一個提交 39 秒**                                                                                      |
+| 2026-11-25 17:25:26            | HF `44afd84fde` 上傳整目錄                            | 上傳的 `adapter_config.json` 與上述腳本逐欄一致（224 個 lora key、0 個 mem key）                            |
+| 2026-11-26 08:17:17            | GitHub `54ea1f0dc` 新增本索引                         | 隔天從 GitHub 反查該 HF repo                                                                                |
+| 2026-11-29 14:09:47 / 14:15:35 | HF card `1476136b7f` / `27f538dbad`                   | 補上如實內容與產生腳本 provenance                                                                           |
+
+### 3.2 `angela-qwen-rmt`
+
+| 時間（+08:00）                 | 事件                                                       | 對應                                           |
+| ------------------------------ | ---------------------------------------------------------- | ---------------------------------------------- |
+| 2026-11-28 15:37:57            | GitHub `3259a417c` 首次納入 `scripts/train_qwen_rmt.py`    | RMT 訓練配方（trailing write、CE write、BPTT） |
+| 2026-11-29 05:28:16            | `data/intelligence_reports/qwen_rmt.json` 產生（8,000 步） | real 23/30、zero 0、random 0                   |
+| 2026-11-29 05:32:43            | GitHub `3b55dd7bf` 記錄里程碑                              | 上述量測寫入 `MODEL_PIPELINE_INVARIANTS.md` §6 |
+| 2026-11-29 13:38:18            | 抽出小 adapter（12.68MB）                                  | 由 2.3GB checkpoint 取出 lora＋mem 參數        |
+| 2026-11-29 13:42:00            | HF initial commit `23e5694c56de`（= 05:42:00Z）            | 同日接續里程碑                                 |
+| 2026-11-29 13:43:29–34         | HF 上傳 `adapter.pt`＋tokenizer                            | 與本地 SHA-256 一致                            |
+| 2026-11-29 14:01:15            | `qwen_rmt_adapter_verify.json` 完成                        | 正確 special tokens 下 real 26/30              |
+| 2026-11-29 14:01:34            | HF card `2bfa36fdf149`                                     | **距驗證完成 19 秒**                           |
+| 2026-11-29 14:02:44            | GitHub `face36c7e` 上傳登錄表                              | 標明 HF/GitHub/本地 only                       |
+| 2026-11-29 14:09:49 / 14:11:52 | HF card `70598b60a471`、GitHub `38ab390fa`                 | 雙向 cross-link 與差異對照                     |
+
+> 所以兩個 HF
+> repo 各自都對應到 GitHub 的特定提交與本地產出；把它們當成「只是進度不同的同一個模型」會誤判——機制（有無 state）與產生腳本都不同。
