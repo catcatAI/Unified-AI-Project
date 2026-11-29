@@ -208,3 +208,26 @@ gate 上刷分。
 logits 自己產生，表面上看可以計入。但 `report_intelligence.py`
 的核心分只認 benchmark `details` 裡每題的 `backend` +
 `passed`（dialogue/boundary 維度）；獨立 probe 不在那個 path 上。要計入就必須把它做成正規 benchmark 臂，這會把對外核心分從 0.00 改成非零——是量測定義的改動，不是接線 bug，因此不默默做。留下明確決定點給人為裁決。
+
+## 11. 2026-11-29 晚：28/30 不是終點，read gate 才是
+
+更新（不改寫前面時間軸）：
+
+1. **同一份 28/30
+   adapter 在正式凍結題（math/knowledge/code）0/65，且答案全空。**
+   不是答錯，是 core 直接 stop（`qwen_core_frozen.json`）。
+2. 診斷定位（`qwen_empty_diagnosis.json`、`qwen_mem_ablation.json`）：裸 Qwen/LoRA-only 用同一 prompt 格式非空 14–15/15 且答案正確；只有加上訓練出的
+   `mem` anchors 才 first-EOS 15/15。zero/random
+   state 會開口但吐字詞湯——不是解答。→
+   **根因是固定 anchor 每題都注入、模型沒學會「何時讓 memory 介入」**，不是規模、不是 LoRA 蓋語言、不是 prompt 單獨造成。
+3. RMT 論文（NeurIPS 2022）與 MEMORYLLM（ICML 2024）查證後，修法 A
+   = 學到的 sigmoid read
+   gate（`scripts/train_qwen_rmt_gate.py`）。跑前登記雙向門檻：fact 留出 ≥24/30
+   **且** 正式題非空>0 **且**
+   正確>0（防止「全空→字詞湯」被當成修好）。1 步 smoke：fact
+   **27/30**、正式題非空 **15/15**、正確
+   **9/15**，三項皆過。2,000 步訓練在跑，完成後要獨立驗證才算數。
+4. 跨架構狀態容器方向見
+   `CROSS_ARCH_STATE_CONTAINER_PLAN_2026-11-29.md`；P0（把一般題修好）是 P1–P4 的前置，不是可選。
+
+**因此**：28/30 仍是正确的合成 fact 泛化結果，但**不能再被當成「模型已可用」的證據**；它只證明 state 能記小集合 fact。核心分未改，仍是 0.00。
