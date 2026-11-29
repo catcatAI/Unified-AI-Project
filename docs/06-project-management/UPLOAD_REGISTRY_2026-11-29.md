@@ -15,8 +15,9 @@
 
 ## 0. 一句話現況
 
-- **GitHub**：遠端在 `3b55dd7bf`；本機另有整理提交因無憑證尚未 push（確切數量見
-  `git rev-list --count origin/main..main`，§2）。
+- **GitHub**：遠端已推進到
+  `9336a457d`（你已 push 過）；最新幾個提交（核心分誠實量測、架構對照等）尚未 push，確切數量見
+  `git rev-list --count origin/main..main`（§2）。
 - **Hugging Face**：帳號
   `Lin023`；`Lin023/tln-qwen3-finetuned`（舊 LoRA）已上傳；
   `Lin023/angela-qwen-rmt`（本輪 RMT adapter）見 §3。
@@ -44,26 +45,12 @@
 | ---------------------------------------- | ---------------------------------------------------- |
 | remote                                   | `https://github.com/catcatAI/Unified-AI-Project.git` |
 | 本地 HEAD                                | 本文件所在的提交（見 `git rev-parse HEAD`）          |
-| `origin/main`（遠端實際）                | `3b55dd7bf`                                          |
-| `git rev-list --count origin/main..main` | 大於 0 = **尚未上傳**（每次提交後重算）              |
-| `git ls-remote origin HEAD`              | `3b55dd7bf…`                                         |
+| `origin/main`（遠端實際）                | `9336a457d`（2026-11-29 使用者已 push）              |
+| `git rev-list --count origin/main..main` | 每次提交後重算；為 0 才代表完全同步                  |
+| `git ls-remote origin HEAD`              | 與 `origin/main` 一致                                |
 
-已上傳的提交（舊→新）：
-
-```
-3259a417c Add pipeline invariants doc; fix Qwen RMT tokenizer mixing
-12907659b Qwen RMT CPU: freeze base + small-code-bottleneck readout
-b31ce5918 Add periodic checkpoint to Qwen RMT training (survive harness restarts)
-3b55dd7bf docs: one-model milestone — state gate 23/30 + coherent dialogue (partial)
-```
-
-本地尚未上傳的提交：
-
-```
-face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
-03d4c7e1f Add token-based GitHub push helper (no credentials stored in git config)
-（以及本文件所在的提交：記錄確切同步狀態）
-```
+> 同步狀態是會變動的快照，不要在文件裡寫死提交清單；用上面的指令重算。先前「遠端 3b55dd7bf、無憑證未 push」是 2026-11-29 早先的快照，已被使用者 push 推進到
+> `9336a457d`，保留此註記避免誤讀為現況。
 
 > **阻塞原因（如實記）**：此環境沒有 credential helper、`gh`、SSH
 > key 或任何 GitHub token，`git push origin main` 回
