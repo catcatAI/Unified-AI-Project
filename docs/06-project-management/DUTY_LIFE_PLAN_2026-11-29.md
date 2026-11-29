@@ -339,3 +339,20 @@ session 才是要學的，477k 對話用不到）。每 100 步 checkpoint。若
 這是**部分成功且方向正確**：使用者的「write 強度一致→覆蓋」直覺被證實為可訓練修復的缺陷（選擇性寫入學得會），只是當前訓練量/規模不足。下一步若要继续，需人為決定『放大 training（更多步／更多 facts-per-session）是否值得』——屬新一輪訓練，不默默開。
 
 核心分 0.00、改裝模型分 4.31 皆未變；兩份報告進 manifest critical（25 總）。
+
+## 16. 整理 +「覆蓋式 write」假說被推翻（2026-11-29）
+
+盤點：core 0.00／adapted 4.31／system 6.41（皆未變）；8 提交待 push；manifest 25
+critical；multiwrite 部分改善（R1 30/30、R2 12/30、R4 7/30、集合外 0/30）。
+
+思考：R4 停 7/30，我懷疑「write 是覆蓋式而非累加式」——若如此，再多訓練只是讓它覆蓋得更聰明，該換 write 機制（append/addressing）。先做便宜診斷（`probe_write_dynamics.py`）再決定，不直接開新訓練。
+
+5 題 smoke 結果**推翻假說**：
+
+- cos(s1, s2) = **0.90**（高度相似，不是覆蓋）
+- 32/32 slot 都变，但 relative change 0.46（幅度小）
+- `overwrite_dominates: false`（跑前定義 cos<0.3 且 >24 slot 大幅变化）
+
+所以 write 是**累加式**：第二筆沒有洗掉第一筆，只是所有 slot 被小幅更新。R4 卡住不是覆蓋，是「更新太平均、沒學到哪個 slot 代表哪筆 fact」。
+
+**因此槓桿判斷反轉**：再多訓練是合理的（不是我原先以為的「該換機制」）。若 20 題確認，下一步是邁代式加大 multiwrite 訓練（更多步／facts-per-session），而不是改 write 機制。這是一次「便宜診斷擋住錯誤方向」的實例——避免走錯没發現。
