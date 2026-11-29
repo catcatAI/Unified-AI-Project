@@ -62,6 +62,8 @@ CRITICAL = (
     "data/intelligence_reports/duty_day_smoke.json",
     "data/intelligence_reports/state_accumulation.json",
     "data/intelligence_reports/write_strength.json",
+    "data/intelligence_reports/multiwrite_train.json",
+    "data/intelligence_reports/multiwrite_accumulation.json",
 )
 
 PRODUCERS = {
