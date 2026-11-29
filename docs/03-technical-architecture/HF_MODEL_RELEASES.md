@@ -56,23 +56,24 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 ## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
 
-| 項目               | 內容                                                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| HF repo            | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（public）                                                       |
-| HF model card      | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link）                                     |
-| 建立時間           | 2026-11-29                                                                                                                                |
-| 基底模型           | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                                                                |
-| 本地來源           | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）                                                                            |
-| 完整 checkpoint    | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                                                        |
-| 產生腳本（GitHub） | [`scripts/train_qwen_rmt.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt.py)（首次納入 `3259a417c`） |
+| 項目               | 內容                                                                                                                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HF repo            | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（public）                                                                                                                                                                      |
+| HF model card      | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link）                                                                                                                                                    |
+| 建立時間           | 2026-11-29                                                                                                                                                                                                                                               |
+| 基底模型           | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                                                                                                                                                                               |
+| 本地來源           | 現行 `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`；舊代號版 `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（皆 12.68MB）                                                                                                                |
+| 完整 checkpoint    | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                                                                                                                                                                       |
+| 產生腳本（GitHub） | 現行 [`scripts/train_qwen_rmt_fact.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt_fact.py)；舊版 [`scripts/train_qwen_rmt.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt.py) |
 
 ### 檔案清單
 
-| 檔案                                                               | 說明                                                              |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `adapter.pt`                                                       | LoRA A/B + `mem` / `mem_write` / `mem_readout`，共 3,313,664 參數 |
-| `README.md`                                                        | model card：載入配方、實測 gate、限制                             |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）            |
+| 檔案                                                               | 說明                                                            |
+| ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| **`adapter_fact.pt`**（現行）                                      | 自然事實 write 監督；整合 gate 30/30；SHA-256 `46fc995a…dfcefe` |
+| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答        |
+| `README.md`                                                        | model card：載入配方、實測 gate、限制                           |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）          |
 
 ### 載入配方（必須照做，否則 state 失效）
 
@@ -101,9 +102,16 @@ python scripts/verify_qwen_rmt_adapter.py --samples 30
 0、random 0、delta +26，gate **pass**；上傳檔 SHA-256
 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` 與本地一致。
 
-**糾正（2026-11-29）**：此 gate 是合成代號回想；自然對話樣本是在 `state=None`
-下產生。帶真 state 的整合測試會退化成代號循環，詳見 HF card 與
-`MODEL_PIPELINE_INVARIANTS.md` §6。
+**糾正（2026-11-29）**：上面的 gate 是合成代號回想；自然對話樣本是在
+`state=None` 下產生。帶真 state 的整合測試會退化成代號循環，所以舊 `adapter.pt`
+已標為 superseded。
+
+**現行
+`adapter_fact.pt`**：拿掉 36 字 CE，改由語言頭 BPTT 監督自然事實；整合 gate（state 真的開啟，含 no-state 對照）訓練時 real
+**30/30**、zero 0、random 0、none 0；獨立重測（不同種子、讀已存 adapter）real
+**30/30**、zero 0、random 0、none **2/30**、delta +30，gate pass。SHA-256
+`46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`
+與本地一致。詳情見 HF card 與 `MODEL_PIPELINE_INVARIANTS.md` §7。
 
 > 量測結果與誠實限制見
 > `docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md` §5。

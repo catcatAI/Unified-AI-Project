@@ -98,11 +98,12 @@ face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
 
 ### 3.2 [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（本輪）
 
-| 檔案                                                               | 來源                                                | 說明                                                                                                                                  |
-| ------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `adapter.pt`                                                       | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt` | LoRA + mem/mem_write/mem_readout，3,313,664 參數，12.68MB；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` |
-| `README.md`                                                        | 本 repo 的 model card                               | 載入配方、實測 gate、誠實限制                                                                                                         |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                | 與訓練時一致，避免再次混用 tokenizer                                                                                                  |
+| 檔案                                                               | 來源                                                     | 說明                                                                                                                                 |
+| ------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **`adapter_fact.pt`**（現行）                                      | `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt` | 自然事實 write 監督，整合 gate real 30/30；SHA-256 `46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`                |
+| `adapter.pt`（superseded）                                         | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`      | 36 字代號 CE 版：合成回想 26/30，但真 state 破壞自然問答；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` |
+| `README.md`                                                        | 本 repo 的 model card                                    | 載入配方、實測 gate、誠實限制                                                                                                        |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                     | 與訓練時一致，避免再次混用 tokenizer                                                                                                 |
 
 **為什麼只傳 adapter**：完整 checkpoint `data/models/angela_qwen_rmt/model.pt`
 是 2.3GB fp32 `state_dict`，其中 ~2.87GB 是未訓練的 Qwen
@@ -128,8 +129,11 @@ git ls-remote origin HEAD                   # == git rev-parse HEAD
 hf models list Lin023/angela-qwen-rmt --tree
 hf models list Lin023/tln-qwen3-finetuned --tree
 
-# adapter：重跑 state 消融（真 / 零 / 隨機）
+# 舊 adapter：合成代號 state 消融（真 / 零 / 隨機）
 python scripts/verify_qwen_rmt_adapter.py --samples 30
+
+# 現行 adapter_fact.pt：整合 gate（state 真的開啟，含 no-state 對照）
+python scripts/verify_qwen_rmt_fact_adapter.py --device cpu
 ```
 
 最後一次 adapter 驗證（2026-11-29T14:01:15，記錄於
@@ -146,6 +150,8 @@ tokens 重跑的結果（不是引用訓練時舊紀錄）。
   state 在同一份權重；**base 凍結**是為了省算力，不是「兩個模型接力」。
 - **糾正**：先前引用的自然對話樣本（散射解釋、「巴黎」、笑話）是在 `state=None`
   下產生，只證明語言未被破壞。帶真 state 的整合測試會輸出 `M1M21…`／`1B1A…`
-  代號循環，zero state 為亂碼——state 尚未成為對話記憶。
+  代號循環，zero state 為亂碼——**這是舊 `adapter.pt` 的限制**。現行
+  `adapter_fact.pt` 已用自然事實監督修掉代號循環，整合 gate
+  30/30；但仍非通用記憶，換句話問的穩定性只有部分。
 - 官方核心分仍 **0.00/10**，系統分
   **6.41/10**（表層聚合）——這兩個數字來自既有報表路徑，**尚未把新 adapter 接進量測**，不是對新模型的重新評分。

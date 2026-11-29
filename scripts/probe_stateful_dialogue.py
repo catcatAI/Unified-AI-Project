@@ -11,6 +11,7 @@ state gate and the dialogue samples were measured separately.
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -28,10 +29,13 @@ CASES = [
 
 
 def main() -> int:
-    model, tok, _ = build(
-        str(REPO / "data" / "models" / "qwen3-0.6b"),
-        REPO / "data" / "artifacts" / "angela_qwen_rmt_adapter" / "adapter.pt",
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--adapter",
+        default=str(REPO / "data" / "artifacts" / "angela_qwen_rmt_fact_adapter" / "adapter.pt"),
     )
+    args = p.parse_args()
+    model, tok, _ = build(str(REPO / "data" / "models" / "qwen3-0.6b"), Path(args.adapter))
     enc = lambda text: tok.encode(text, add_special_tokens=False)
     start = tok.convert_tokens_to_ids("<|im_start|>")
     eos = tok.convert_tokens_to_ids("<|im_end|>")

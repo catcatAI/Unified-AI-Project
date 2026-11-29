@@ -117,3 +117,25 @@ state 輸出 `M1M21…`／`1B1A…` 代號循環，zero 為亂碼， `state=None
 反而答對「我叫小明」。代表 `mem_readout`
 的 36 字 CE 監督把 state 訓練成「代號暫存器」，尚未成為可用的對話記憶。重現指令：
 `python scripts/probe_stateful_dialogue.py`。HF card 已同步更正。
+
+## 7. 修正：自然事實 write 監督 + 整合 gate 通過（2026-11-29）
+
+`scripts/train_qwen_rmt_fact.py`：拿掉 36 字 `mem_readout`
+CE；state 只透過語言頭、由 BPTT 從教導回合回流到提問回合學習。跑前登記 gate：real
+≥12/30、delta ≥8、zero ≤5/30。
+
+| 量            | 訓練時（4,000 步） | 獨立重測（不同種子、讀已存 adapter） |
+| ------------- | ------------------ | ------------------------------------ |
+| real state    | **30/30**          | **30/30**                            |
+| zero state    | 0/30               | 0/30                                 |
+| random state  | 0/30               | 0/30                                 |
+| no-state 對照 | 0/30               | 2/30（少量先驗，但 state 仍必要）    |
+| delta         | +30                | +30                                  |
+| gate          | pass               | pass                                 |
+
+- 獨立重測：`scripts/verify_qwen_rmt_fact_adapter.py --device cpu`，記錄
+  `data/intelligence_reports/qwen_rmt_fact_adapter_verify.json`。
+- 新 adapter：`data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`
+  （12.68MB，SHA-256 `46fc995a…dfcefe`），已上傳 HF 為 `adapter_fact.pt`，舊
+  `adapter.pt` 標為 superseded。
+- 限制：事實值是小集合、句子形式接近訓練模板；換句話問的穩定性只有部分（「記住我的名字是小明。」→ 答對；地點題未答對）。尚非通用記憶，核心分也未重測。
