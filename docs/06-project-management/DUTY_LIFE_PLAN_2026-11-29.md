@@ -307,3 +307,14 @@ step 0 DEVICE_LOST，硬體問題）。
 可行參數：`--sessions 5000 --steps 300 --batch 1 --max-len 128`，synthetic-ratio
 0.5（多筆 fact
 session 才是要學的，477k 對話用不到）。每 100 步 checkpoint。若 300 步把 R4 從 2/30 提升到 ≥12/30 就足以證明「學會選擇性寫入」，不需 3000 步。
+
+## 14. multiwrite 訓練完成（待判定，2026-11-29）
+
+可行規模跑完：`sessions 5000 / steps 300 / batch 1 / max-len 128 / lr 1e-4 / synthetic 0.5 / facts-per-session 3`，loss
+3.68→2.16，checkpoint 每 100 步正常。adapter 118 keys 含 `mem_gate`，recipe 標記
+`multi-fact sessions: write k facts, then ask all k`。
+
+**判定在跑**：`probe_state_accumulation.py --adapter ...multiwrite_adapter`
+同一種子 `20261206`，對照 §12 基準（R1 30/30、R4
+2/30、集合外 30/30）。跑前門檻不改：R1 ≥24/30、R4
+≥12/30、集合外下降。三項全過才算修好；任一項不過就照實記「300 步不足以學會選擇性寫入」，不事後延長或降門檻。
