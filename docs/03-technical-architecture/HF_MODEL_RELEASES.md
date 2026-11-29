@@ -68,12 +68,13 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 ### 檔案清單
 
-| 檔案                                                               | 說明                                                            |
-| ------------------------------------------------------------------ | --------------------------------------------------------------- |
-| **`adapter_fact.pt`**（現行）                                      | 自然事實 write 監督；整合 gate 30/30；SHA-256 `46fc995a…dfcefe` |
-| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答        |
-| `README.md`                                                        | model card：載入配方、實測 gate、限制                           |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）          |
+| 檔案                                                               | 說明                                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| **`adapter_fact_v2.pt`**（現行）                                   | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48` |
+| `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                     |
+| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                          |
+| `README.md`                                                        | model card：載入配方、實測 gate、限制                                             |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                            |
 
 ### 載入配方（必須照做，否則 state 失效）
 
@@ -110,8 +111,15 @@ python scripts/verify_qwen_rmt_adapter.py --samples 30
 `adapter_fact.pt`**：拿掉 36 字 CE，改由語言頭 BPTT 監督自然事實；整合 gate（state 真的開啟，含 no-state 對照）訓練時 real
 **30/30**、zero 0、random 0、none 0；獨立重測（不同種子、讀已存 adapter）real
 **30/30**、zero 0、random 0、none **2/30**、delta +30，gate pass。SHA-256
-`46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`
-與本地一致。詳情見 HF card 與 `MODEL_PIPELINE_INVARIANTS.md` §7。
+`46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe` 與本地一致。
+
+**現行 v2
+`adapter_fact_v2.pt`**：每種属性訓練兩套關係句式，gate 用沒訓練過的第三套。跑前登記 real
+≥24/30（v1 同 gate 20/30）、delta ≥16、zero ≤5。訓練時 real
+29/30；獨立重測（不同種子、讀已存 adapter）留出 real **28/30**、zero/random/none
+0/0/0，原模板 real **30/30**（無退化）。SHA-256
+`9a95b60c4221cc68da84783ae5f13a58eba015498d4e0d265494b8a5b881bf48`
+與本地一致。詳情見 HF card 與 `MODEL_PIPELINE_INVARIANTS.md` §8。
 
 > 量測結果與誠實限制見
 > `docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md` §5。

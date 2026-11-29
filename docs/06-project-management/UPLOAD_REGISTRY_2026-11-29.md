@@ -98,12 +98,13 @@ face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
 
 ### 3.2 [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（本輪）
 
-| 檔案                                                               | 來源                                                     | 說明                                                                                                                                 |
-| ------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **`adapter_fact.pt`**（現行）                                      | `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt` | 自然事實 write 監督，整合 gate real 30/30；SHA-256 `46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`                |
-| `adapter.pt`（superseded）                                         | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`      | 36 字代號 CE 版：合成回想 26/30，但真 state 破壞自然問答；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` |
-| `README.md`                                                        | 本 repo 的 model card                                    | 載入配方、實測 gate、誠實限制                                                                                                        |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                     | 與訓練時一致，避免再次混用 tokenizer                                                                                                 |
+| 檔案                                                               | 來源                                                          | 說明                                                                                                                                             |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`adapter_fact_v2.pt`**（現行）                                   | `data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt` | 自然事實＋不同關係句式：原模板 30/30、留出關係句式 28/30（v1 20/30）；SHA-256 `9a95b60c4221cc68da84783ae5f13a58eba015498d4e0d265494b8a5b881bf48` |
+| `adapter_fact.pt`（superseded）                                    | `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`      | 自然事實單一關係句式；整合 gate 30/30、留出 20/30；SHA-256 `46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`                    |
+| `adapter.pt`（superseded）                                         | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`           | 36 字代號 CE 版：合成回想 26/30，但真 state 破壞自然問答；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4`             |
+| `README.md`                                                        | 本 repo 的 model card                                         | 載入配方、實測 gate、誠實限制                                                                                                                    |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                          | 與訓練時一致，避免再次混用 tokenizer                                                                                                             |
 
 **為什麼只傳 adapter**：完整 checkpoint `data/models/angela_qwen_rmt/model.pt`
 是 2.3GB fp32 `state_dict`，其中 ~2.87GB 是未訓練的 Qwen
@@ -132,8 +133,10 @@ hf models list Lin023/tln-qwen3-finetuned --tree
 # 舊 adapter：合成代號 state 消融（真 / 零 / 隨機）
 python scripts/verify_qwen_rmt_adapter.py --samples 30
 
-# 現行 adapter_fact.pt：整合 gate（state 真的開啟，含 no-state 對照）
+# 現行 adapter_fact_v2.pt：整合 gate（state 真的開啟，含 no-state 對照）
 python scripts/verify_qwen_rmt_fact_adapter.py --device cpu
+# 留出關係句式 gate（訓練沒看過的說法）
+python scripts/verify_qwen_rmt_fact_adapter.py --device cpu --heldout
 ```
 
 最後一次 adapter 驗證（2026-11-29T14:01:15，記錄於

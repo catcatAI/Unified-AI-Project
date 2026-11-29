@@ -138,4 +138,23 @@ CE；state 只透過語言頭、由 BPTT 從教導回合回流到提問回合學
 - 新 adapter：`data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`
   （12.68MB，SHA-256 `46fc995a…dfcefe`），已上傳 HF 為 `adapter_fact.pt`，舊
   `adapter.pt` 標為 superseded。
-- 限制：事實值是小集合、句子形式接近訓練模板；換句話問的穩定性只有部分（「記住我的名字是小明。」→ 答對；地點題未答對）。尚非通用記憶，核心分也未重測。
+- 限制：事實值是小集合、句子形式接近訓練模板；v1 換句話問（不同關係句式）只有 20/30。尚非通用記憶，核心分也未重測。
+
+## 8. v2：不同關係句式的留出 gate（2026-11-29）
+
+v1 在「表面变化、關係句式相同」的 gate 其實是 30/30——上一輪把「換句話問」測得太弱。v2 每種属性訓練兩套關係句式（「出生在…／來自哪裡」、「最愛吃…／愛吃什麼」等），gate 用**沒訓練過的第三套關係句式**。
+
+跑前登記：real ≥24/30（v1 同 gate 20/30）、delta ≥16、zero ≤5。
+
+| 量                       | 訓練時（2,000 步，從 v1 微調） | 獨立重測（不同種子、讀已存 adapter） |
+| ------------------------ | ------------------------------ | ------------------------------------ |
+| 留出關係句式 real        | **29/30**                      | **28/30**                            |
+| zero / random / no-state | 0/0/0                          | 0/0/0                                |
+| 原模板 real（無退化）    | —                              | **30/30**（none 2/30）               |
+| 判決                     | pass                           | pass                                 |
+
+- adapter：`data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt`
+  （SHA-256 `9a95b60c…bf48`），已上傳 HF 為 `adapter_fact_v2.pt`
+  並設為現行；v1 保留為 `adapter_fact.pt`、代號版保留為 `adapter.pt`。
+- 獨立重測指令：`python scripts/verify_qwen_rmt_fact_adapter.py --heldout`。
+- 仍是小集合、有限關係族；不是通用記憶，核心分未重測。
