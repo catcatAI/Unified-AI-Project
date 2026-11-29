@@ -292,3 +292,18 @@ loss=4.27，可行）。這是硬體，不是方法失敗。
 `train_multiwrite`
 用「教 k 筆→問 k 筆」的 session 讓 CE 強迫 state 同時保留多筆，是針對根因的訓練修法（不是推論時事後調整）。CPU 重跑中（XPU
 step 0 DEVICE_LOST，硬體問題）。
+
+## 13. 資源限制（如實，2026-11-29）
+
+`train_multiwrite` 兩次卡住都不是方法錯，是資源：
+
+1. XPU 版 step 0 `UR_RESULT_ERROR_DEVICE_LOST`（硬體不穩，已知問題）。
+2. CPU 版 `--sessions 477000`：載入 1.1GB JSON + Qwen base + 6-turn
+   backward 把 15GB
+   RAM 吃到 13GB，系統 swap 導致行程停滯（%CPU=0）。我 kill 的是 shell
+   PID，真正 python 子進程（153654）還活著吃了 40% RAM——
+   **教訓：kill 背景訓練要確認子進程，不能只 kill shell**。
+
+可行參數：`--sessions 5000 --steps 300 --batch 1 --max-len 128`，synthetic-ratio
+0.5（多筆 fact
+session 才是要學的，477k 對話用不到）。每 100 步 checkpoint。若 300 步把 R4 從 2/30 提升到 ≥12/30 就足以證明「學會選擇性寫入」，不需 3000 步。
