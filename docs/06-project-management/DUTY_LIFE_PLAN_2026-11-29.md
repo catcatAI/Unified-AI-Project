@@ -140,3 +140,18 @@ native→u→native 映射 + 驗證；記錄哪些命題可轉、哪些丟失。
 - `LAYER_SEPARATION` — 職務狀態不得冒充學習。
 - `MULTI_ROLE_PLAY_AGENT_PLAN`
   — 既有 persona 角色，與本計畫「職務」不同，不混用。
+
+### 9.8 兩個版本矛盾：以公平版為準（2026-11-29）
+
+舊量測版 30 題（**有 defects，不能採信**）：C prompt 8.4 token、正確 22/30 vs A
+24/30 → 腳本判 `supported: True`。但這版：
+
+- 只量 prompt token，沒算 RMT 每 forward 的 64 個 memory token；
+- C 的 state 建立成本沒計入；
+- A/B 關 LoRA、C 開 LoRA → 差異不能歸因於記憶機制。
+
+公平版（三缺陷皆修）3 題 smoke：C 實際序列 72.3、延遲 23.6s、正確 2/3 vs A
+27.3/9.6s/3/3 → `supported: False`。
+
+**結論：不採信舊版的 True。**
+它不是「省資源被證明」，而是量測缺陷造成的假陽性（正好是 GPT 警告的「只看 token 數」）。公平版 30 題在跑；若仍 False，則 E1 正式否定「目前 RMT 省資源」，E2 往後。

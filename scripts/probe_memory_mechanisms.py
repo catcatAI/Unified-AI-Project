@@ -112,26 +112,29 @@ def main() -> int:
             [start] + enc(teach[0]) + [eos] + enc(teach[1]) + [eos] + [start] + enc(ask[0]) + [eos]
         )
         t0 = time.perf_counter()
-        got_a = gen(plain, ids_a, None, disable_lora=True)
+        got_a = gen(rmt, ids_a, None)  # same adapter, no carried state
         la = time.perf_counter() - t0
 
         # B: one-line external summary in context (no state)
         summary = f"已知：{teach[0]}"
         ids_b = [start] + enc(summary) + [eos] + [start] + enc(ask[0]) + [eos]
         t0 = time.perf_counter()
-        got_b = gen(plain, ids_b, None, disable_lora=True)
+        got_b = gen(rmt, ids_b, None)  # same adapter, no carried state
         lb = time.perf_counter() - t0
 
-        # C: internal RMT state; question carries no history tokens
+        # C: internal RMT state; question carries no history tokens.
+        # FAIRNESS: include the state-write forward in C's cost (GPT's note).
+        t0 = time.perf_counter()
         with torch.no_grad():
             t = torch.tensor(
                 [[start] + enc(teach[0]) + [eos] + enc(teach[1]) + [eos]], device=rmt.device
             )
-            _, state = rmt(t[:, :-1], None)
+            _, state = rmt(t[:, :-1], None)  # C_write
+        write_latency = time.perf_counter() - t0
         ids_c = [start] + enc(ask[0]) + [eos]
         t0 = time.perf_counter()
         got_c = gen(rmt, ids_c, state)
-        lc = time.perf_counter() - t0
+        lc = time.perf_counter() - t0 + write_latency  # total = write + read
 
         for key, got, ids, lat, extra in (
             ("A_full_context", got_a, ids_a, la, 0),
@@ -169,6 +172,7 @@ def main() -> int:
             "saves_context_hypothesis_supported": supported,
             "pre_registered": "C actual model-seq tokens < 60% of A AND C correct >= 70% of A",
             "note_why": "prompt tokens hid that RMT adds 2*memory tokens per forward; measure real seq",
+            "fairness": "A/B/C all use the same adapter; C latency includes the state-write forward (write+read); A/B include history in input",
             "note": "frozen knowledge items were rejected for this comparison: they need no memory",
             "core_score_changed": False,
             "seconds": round(time.time() - began, 1),
