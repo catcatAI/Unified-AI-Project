@@ -44,6 +44,13 @@ CRITICAL = (
     "apps/backend/data/processed/core_train_manifest.json",
     "resources/canon/catalog.json",
     "docs/06-project-management/intelligence_report.json",
+    # One-model + internal state (Qwen+RMT). These are the artifacts behind the
+    # T4/T5 and cross-turn claims; without them the data-life story is a prose
+    # claim with no hash to re-verify.
+    "data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt",
+    "data/intelligence_reports/qwen_rmt_fact_v2_paraphrase_verify.json",
+    "data/intelligence_reports/qwen_rmt_contract.json",
+    "data/intelligence_reports/qwen_rmt_cross_turn.json",
 )
 
 PRODUCERS = {
@@ -60,6 +67,12 @@ PRODUCERS = {
 
 
 def _producer(rel: str) -> str:
+    # Path-aware first: every adapter file is named `adapter.pt`, so the stem
+    # alone cannot tell the code-register recipe from the natural-fact recipe.
+    if "angela_qwen_rmt_fact" in rel:
+        return "scripts/train_qwen_rmt_fact.py"
+    if "angela_qwen_rmt_adapter" in rel:
+        return "scripts/train_qwen_rmt.py"
     name = Path(rel).name
     stem = Path(rel).stem
     return PRODUCERS.get(stem, PRODUCERS.get(name, "unregistered"))
@@ -75,6 +88,10 @@ def collect(root: Path) -> List[dict]:
     """Scan the artifact roots and return one entry per file."""
     patterns = (
         ("data/intelligence_reports", "*.json", "intelligence"),
+        # Trained deltas (LoRA + memory). All are ~13 MB, under HASH_LIMIT, so
+        # each gets a real sha256; the upload copies under hf_upload/ are
+        # collected too, which lets a hash match prove local == shipped.
+        ("data/artifacts", "*.pt", "model-artifact"),
         ("data/checkpoints", "*.json", "checkpoint"),
         ("apps/backend/data/models", "*.json", "model"),
         ("apps/backend/data/processed", "*_manifest.json", "training-data"),

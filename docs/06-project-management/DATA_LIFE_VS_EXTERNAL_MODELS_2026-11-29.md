@@ -38,14 +38,14 @@
 
 ## 4. 為「數據生命」放棄了什麼（如實）
 
-| 放棄                       | 原因                                                                                                     | 證據                                                           |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 通用語言能力               | base 凍結、只訓 LoRA r=8 + mem；為了讓 state 可訓練、可消融                                              | 答案重複（「巴黎巴黎」「紅紅色的」）；自然對話僅小集合         |
-| 泛化／通用記憶             | 寫入監督只針對合成 fact 與有限關係族                                                                     | 留出關係句式 28/30，但仍非通用；tau 是設計不是學得             |
-| 全域聊天路徑整合           | `stateful_runtime` 是 hash-bucket 佔位 tokenizer、故意不寫回覆；硬接會餵垃圾 token 並把表層答案冒名 core | §10；`stateful_runtime.py` 模組說明                            |
-| 對外核心分從 0.00 變成非零 | 要計入就須改 benchmark details 與量測定義，是人為決定                                                    | §10.1；`report_intelligence.py` 只認 details 的 backend+passed |
-| 大規模語料／參數           | 資源有限（15GB RAM、XPU 不穩）                                                                           | 477k sessions/206M tokens；0.6B base                           |
-| 完整資料生命週期           | P0 缺口：HAM/checkpoint/benchmark 未進統一 manifest、retention trace 未暴露                              | `MODEL_AND_LLM_PROGRESS` §6；新 adapter 仍 OUT of manifest     |
+| 放棄                       | 原因                                                                                                     | 證據                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 通用語言能力               | base 凍結、只訓 LoRA r=8 + mem；為了讓 state 可訓練、可消融                                              | 答案重複（「巴黎巴黎」「紅紅色的」）；自然對話僅小集合           |
+| 泛化／通用記憶             | 寫入監督只針對合成 fact 與有限關係族                                                                     | 留出關係句式 28/30，但仍非通用；tau 是設計不是學得               |
+| 全域聊天路徑整合           | `stateful_runtime` 是 hash-bucket 佔位 tokenizer、故意不寫回覆；硬接會餵垃圾 token 並把表層答案冒名 core | §10；`stateful_runtime.py` 模組說明                              |
+| 對外核心分從 0.00 變成非零 | 要計入就須改 benchmark details 與量測定義，是人為決定                                                    | §10.1；`report_intelligence.py` 只認 details 的 backend+passed   |
+| 大規模語料／參數           | 資源有限（15GB RAM、XPU 不穩）                                                                           | 477k sessions/206M tokens；0.6B base                             |
+| 完整資料生命週期           | P0 缺口：HAM/checkpoint/benchmark 未進統一 manifest、retention trace 未暴露；新 adapter 已補進（見 §6）  | `MODEL_AND_LLM_PROGRESS` §6；`gen_artifact_manifest.py` CRITICAL |
 
 ## 5. 因此不能說 / 可以說
 
@@ -54,8 +54,19 @@
   details。
 - **可以說**：「在同一份權重裡，state 可持久化、可消融、可拒絕、可跨進程重啟後由模型自己講出答案；代價是通用能力明顯落後」。
 
-## 6. 唯一還沒補上的資料生命缺口
+## 6. 已補上的資料生命缺口（2026-11-29）
 
-把 `adapter_fact_v2.pt`、`qwen_rmt_contract.json`、`qwen_rmt_cross_turn.json`
-加進 `data/artifact_manifest.json` 的 critical
-list 並確認 hash 相符——那是把「雛型」升成「可機械守門」的下一步，尚待做。
+`scripts/gen_artifact_manifest.py` 的 CRITICAL 現在含：
+
+- `data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt`（現行 v2）
+- `data/intelligence_reports/qwen_rmt_fact_v2_paraphrase_verify.json`
+- `data/intelligence_reports/qwen_rmt_contract.json`（T4/T5）
+- `data/intelligence_reports/qwen_rmt_cross_turn.json`（跨回合 8/12 vs 0/12）
+
+重建後：critical 12/12 present、manifest 267 筆、`--check` OK、
+`check_fact_gates` 的 `data_lifecycle.*` 全 PASS，且「本地 v2
+adapter」與「HF 上傳副本
+`adapter_fact_v2.pt`」SHA-256 相同（`9a95b60c…bf48`）——本地等於已上傳，可被機械重驗。
+
+這把新模型的資料生命從「文件雛型」升成「可機械守門」。仍剩下的 P0 缺口是 HAM/checkpoint/benchmark 全景統一 manifest 與 retention
+trace（屬整個專案，不是這個模型專有）。
