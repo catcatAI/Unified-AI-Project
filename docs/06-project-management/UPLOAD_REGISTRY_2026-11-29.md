@@ -15,7 +15,8 @@
 
 ## 0. 一句話現況
 
-- **GitHub**：`main` 與 `origin/main` 同步於 `3b55dd7bf`（ahead = 0）。
+- **GitHub**：遠端在
+  `3b55dd7bf`；本機另有 3 個整理提交（含本文件所在的提交）因無憑證尚未 push（見 §2）。
 - **Hugging Face**：帳號
   `Lin023`；`Lin023/tln-qwen3-finetuned`（舊 LoRA）已上傳；
   `Lin023/angela-qwen-rmt`（本輪 RMT adapter）見 §3。
@@ -42,12 +43,12 @@
 | 項目                                     | 值                                                   |
 | ---------------------------------------- | ---------------------------------------------------- |
 | remote                                   | `https://github.com/catcatAI/Unified-AI-Project.git` |
-| 本地 HEAD                                | `3b55dd7bf`                                          |
-| `origin/main`                            | `3b55dd7bf`                                          |
-| `git rev-list --count origin/main..main` | `0`                                                  |
-| `git ls-remote origin HEAD`              | `3b55dd7bf…`（與本地一致）                           |
+| 本地 HEAD                                | 本文件所在的提交（見 `git rev-parse HEAD`）          |
+| `origin/main`（遠端實際）                | `3b55dd7bf`                                          |
+| `git rev-list --count origin/main..main` | `3`（**尚未上傳**）                                  |
+| `git ls-remote origin HEAD`              | `3b55dd7bf…`                                         |
 
-本輪相关提交（舊→新）：
+已上傳的提交（舊→新）：
 
 ```
 3259a417c Add pipeline invariants doc; fix Qwen RMT tokenizer mixing
@@ -56,8 +57,20 @@ b31ce5918 Add periodic checkpoint to Qwen RMT training (survive harness restarts
 3b55dd7bf docs: one-model milestone — state gate 23/30 + coherent dialogue (partial)
 ```
 
-> 先前「push 卡在憑證」的狀態已消失：直接比對 `ls-remote`
-> 與本地 HEAD 一致，不需要再手動 push。驗證指令見 §5。
+本地尚未上傳的提交：
+
+```
+face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
+03d4c7e1f Add token-based GitHub push helper (no credentials stored in git config)
+（以及本文件所在的提交：記錄確切同步狀態）
+```
+
+> **阻塞原因（如實記）**：此環境沒有 credential helper、`gh`、SSH
+> key 或任何 GitHub token，`git push origin main` 回
+> `could not read Username for 'https://github.com'`。已提供
+> `scripts/push_github.sh`：取得有 repo 權限的 PAT 後執行
+> `GITHUB_TOKEN=<token> ./scripts/push_github.sh`，token 不會寫入 `.git/config`
+> 或 remote URL。上傳後本節的 committed/ahead 數字須重算。驗證指令見 §5。
 
 ## 3. Hugging Face 狀態
 
