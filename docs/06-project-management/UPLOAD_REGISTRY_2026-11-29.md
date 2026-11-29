@@ -15,9 +15,10 @@
 
 ## 0. 一句話現況
 
-- **GitHub**：遠端已推進到
-  `9336a457d`（你已 push 過）；最新幾個提交（核心分誠實量測、架構對照等）尚未 push，確切數量見
-  `git rev-list --count origin/main..main`（§2）。
+- **GitHub**：同步狀態是會變動的快照，**不在文件裡寫死 hash 或 ahead 數**。用
+  `git rev-list --count origin/main..main`（0 = 已同步）與
+  `git ls-remote origin HEAD`
+  即時重算（§2）。本檔最近一次建立時落後遠端若干提交；使用者會自行 push，無須代理判斷。
 - **Hugging Face**：帳號
   `Lin023`；`Lin023/tln-qwen3-finetuned`（舊 LoRA）已上傳；
   `Lin023/angela-qwen-rmt`（本輪 RMT adapter）見 §3。
@@ -45,12 +46,14 @@
 | ---------------------------------------- | ---------------------------------------------------- |
 | remote                                   | `https://github.com/catcatAI/Unified-AI-Project.git` |
 | 本地 HEAD                                | 本文件所在的提交（見 `git rev-parse HEAD`）          |
-| `origin/main`（遠端實際）                | `9336a457d`（2026-11-29 使用者已 push）              |
+| `origin/main`（遠端實際）                | 用 `git ls-remote origin HEAD` 即時查（不寫死）      |
 | `git rev-list --count origin/main..main` | 每次提交後重算；為 0 才代表完全同步                  |
 | `git ls-remote origin HEAD`              | 與 `origin/main` 一致                                |
 
-> 同步狀態是會變動的快照，不要在文件裡寫死提交清單；用上面的指令重算。先前「遠端 3b55dd7bf、無憑證未 push」是 2026-11-29 早先的快照，已被使用者 push 推進到
-> `9336a457d`，保留此註記避免誤讀為現況。
+> 同步狀態是會變動的快照，文件不寫死 hash／ahead 數。歷史上先後是 `3b55dd7bf` →
+> `9336a457d`
+> → 更晚的提交，都是已被使用者 push 推過的快照；保留此註記只是記錄「曾經落後」，不是現況。局限：本環境仍無 credential
+> helper／`gh`／SSH key／token，代理不自行 push。
 
 > **阻塞原因（如實記）**：此環境沒有 credential helper、`gh`、SSH
 > key 或任何 GitHub token，`git push origin main` 回
