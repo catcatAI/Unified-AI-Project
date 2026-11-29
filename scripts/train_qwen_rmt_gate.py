@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+# =============================================================================
+# ANGELA-MATRIX: [L4] [βδ] [B] [L3-L5]
+# =============================================================================
+"""Minimal RMT fix A: learned READ GATE so memory does not break general Q&A.
+
+Root cause (see CORE_SCORE_DECISION §6): the trained `mem` anchor injected into
+EVERY question forces first-token EOS on frozen items (15/15), while removing
+it yields word salad. RMT paper: the model must LEARN to control memory ops.
+We add a scalar gate g(x) in [0,1] from the first real token's embedding:
+    inputs = [g * read_mem, emb, write_mem]
+General questions should learn g->0 (language path intact); taught-fact
+questions g->1 (recall intact). Pre-registered two-sided gate, written BEFORE
+the run:
+  * fact integrated recall (held-out relation wording) >= 24/30  (v2 = 28/30)
+  * frozen knowledge non-empty rate > 0/15                       (v2 = 0/15)
+  * frozen knowledge accuracy > 0/15   (BOTH must hold: empty->word salad is
+    not a fix)
+If either side regresses, the gate is NOT a fix; report honestly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+import time
+from pathlib import Path
+from typing import List, Tuple
+
+import torch
+from peft import LoraConfig, get_peft_model
+from torch import nn
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from train_qwen_rmt import QwenRMT  # noqa: E402
+from train_qwen_rmt_fact import RELATIONS, entity, fresh_fact  # noqa: E402
+
+REPO = Path(__file__).resolve().parent.parent
+BASE = REPO / "data" / "models" / "qwen3-0.6b"
+CORPUS = REPO / "data" / "core_corpus"
+
+
+class GatedQwenRMT(QwenRMT):
+    def __init__(self, base, memory: int = 32):
+        super().__init__(base, memory)
+        d = base.config.hidden_size
+        self.mem_gate = nn.Linear(d, 1, bias=True)  # sigmoid scalar per sample
+
+    def forward(self, ids: torch.Tensor, state: torch.Tensor | None = None, gate_on: bool = True):
+        emb = self.base.get_input_embeddings()(ids)
+        b, n = ids.shape
+        read_mem = self.mem.unsqueeze(0).expand(b, -1, -1) if state is None else state
+        write_mem = self.mem.unsqueeze(0).expand(b, -1, -1)
+        if gate_on:
+            g = torch.sigmoid(self.mem_gate(emb[:, 0, :])).unsqueeze(-1)  # [b,1,1]
+            read_mem = g * read_mem
+        inputs = torch.cat([read_mem, emb, write_mem], dim=1)
+        out = self.base(inputs_embeds=inputs, output_hidden_states=True, use_cache=False)
+        hs = out.hidden_states[-1]
+        new_state = self.mem_write(hs[:, self.memory + n :, :])
+        logits = self.base.lm_head(hs[:, self.memory : self.memory + n, :])
+        return logits, new_state
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--sessions", type=int, default=477000)
+    p.add_argument("--steps", type=int, default=2000)
+    p.add_argument("--batch", type=int, default=2)
+    p.add_argument("--memory", type=int, default=32)
+    p.add_argument("--max-len", type=int, default=256)
+    p.add_argument("--lr", type=float, default=1e-4)
+    p.add_argument("--synthetic-ratio", type=float, default=0.3)
+    p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="xpu")
+    p.add_argument("--save-every", type=int, default=500)
+    p.add_argument(
+        "--init-adapter",
+        default=str(
+            REPO / "data" / "artifacts" / "angela_qwen_rmt_fact_para_adapter" / "adapter.pt"
+        ),
+    )
+    p.add_argument("--save-dir", default=str(REPO / "data" / "models" / "angela_qwen_rmt_gate"))
+    p.add_argument(
+        "--out",
+        default=str(REPO / "data" / "intelligence_reports" / "qwen_rmt_gate.json"),
+    )
+    args = p.parse_args()
+
+    tok = AutoTokenizer.from_pretrained(str(BASE), trust_remote_code=True)
+    enc = lambda text: tok.encode(text, add_special_tokens=False)
+    start_id, eos_id = (
+        tok.convert_tokens_to_ids("<|im_start|>"),
+        tok.convert_tokens_to_ids("<|im_end|>"),
+    )
+    sessions: List[List[Tuple[str, str]]] = []
+    with (CORPUS / "sessions.jsonl").open(encoding="utf-8") as fh:
+        for line in fh:
+            turns = json.loads(line).get("turns") or []
+            if turns:
+                sessions.append([(str(u), str(a)) for u, a in turns])
+            if len(sessions) >= args.sessions:
+                break
+
+    base = AutoModelForCausalLM.from_pretrained(
+        str(BASE), torch_dtype=torch.float32, trust_remote_code=True
+    )
+    base = get_peft_model(
+        base,
+        LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
+    )
+    for param in base.parameters():
+        param.requires_grad = False
+    model = GatedQwenRMT(base, args.memory)
+    if args.init_adapter and Path(args.init_adapter).is_file():
+        payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
+        loaded = model.load_state_dict(payload["state_dict"], strict=False)
+        print(f"init from {args.init_adapter}; unexpected={loaded.unexpected_keys[:2]}", flush=True)
+    model = model.to(torch.device(args.device))
+    model.train()
+    opt = torch.optim.AdamW([x for x in model.parameters() if x.requires_grad], lr=args.lr)
+
+    rng = random.Random(20261129)
+    began = time.time()
+    for step in range(args.steps):
+        opt.zero_grad()
+        total = 0.0
+        for _ in range(args.batch):
+            if rng.random() < args.synthetic_ratio:
+                session, _ = fresh_fact(rng, diverse=True)
+            else:
+                session = sessions[rng.randrange(len(sessions))]
+            state = None
+            for turn_idx, (user, assistant) in enumerate(session[:4]):
+                ids = [start_id] + enc(user)[: args.max_len // 2] + [eos_id]
+                answer = enc(assistant)[: args.max_len // 2] + [eos_id]
+                full = (ids + answer)[: args.max_len]
+                x = torch.tensor([full[:-1]], dtype=torch.long, device=model.device)
+                y = torch.tensor([full], dtype=torch.long, device=model.device)
+                logits, state = model(x, state)
+                begin = len(ids) - 1
+                n = min(logits.shape[1] - begin, y.shape[1] - len(ids))
+                total = total + nn.functional.cross_entropy(
+                    logits[0, begin : begin + n].reshape(-1, logits.shape[-1]),
+                    y[0, len(ids) : len(ids) + n].reshape(-1),
+                )
+        (total / args.batch).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        if step % 200 == 0:
+            print(f"step {step} loss={(total / args.batch).item():.4f}", flush=True)
+        if args.save_every and step and step % args.save_every == 0:
+            save = Path(args.save_dir)
+            save.mkdir(parents=True, exist_ok=True)
+            torch.save({"state_dict": model.state_dict(), "memory": args.memory}, save / "model.pt")
+            tok.save_pretrained(str(save))
+            print(f"checkpoint saved at step {step}", flush=True)
+
+    # Two-sided evaluation, both with gate ON.
+    def fact_recall(samples: int) -> int:
+        hits = 0
+        for _ in range(samples):
+            session, value = fresh_fact(rng, diverse=True, heldout=True)
+            model.eval()
+            with torch.no_grad():
+                teach, ask = session[0], session[1]
+                t = torch.tensor(
+                    [[start_id] + enc(teach[0]) + [eos_id] + enc(teach[1]) + [eos_id]],
+                    device=model.device,
+                )
+                _, state = model(t[:, :-1], None)
+                q = torch.tensor([[start_id] + enc(ask[0]) + [eos_id]], device=model.device)
+                gen = list(q[0])
+                for _ in range(48):
+                    logits, _ = model(torch.tensor([gen], device=model.device), state)
+                    nxt = int(logits[0, -1].argmax())
+                    gen.append(nxt)
+                    if nxt == eos_id:
+                        break
+            got = tok.decode(gen[len(q[0]) :], skip_special_tokens=True).strip()
+            hits += int(value in got)
+        model.train()
+        return hits
+
+    def frozen(suite: str, limit: int = 15):
+        from run_benchmarks import load_dataset, score_item  # noqa: WPS433
+
+        items = [it for it in load_dataset() if it.suite == suite][:limit]
+        non_empty = correct = 0
+        for it in items:
+            ids = [start_id] + enc(it.q) + [eos_id]
+            gen = list(ids)
+            model.eval()
+            with torch.no_grad():
+                for _ in range(32):
+                    logits, _ = model(torch.tensor([gen], device=model.device), None)
+                    nxt = int(logits[0, -1].argmax())
+                    gen.append(nxt)
+                    if nxt == eos_id:
+                        break
+            answer = tok.decode(gen[len(ids) :], skip_special_tokens=True).strip()
+            non_empty += int(bool(answer))
+            correct += int(score_item(it, answer)[0])
+        model.train()
+        return non_empty, correct, len(items)
+
+    facts = fact_recall(30)
+    ne, corr, n = frozen("knowledge", 15)
+    gate_pass = facts >= 24 and ne > 0 and corr > 0
+    result = {
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "steps": args.steps,
+        "fact_heldout_recall": f"{facts}/30",
+        "frozen_knowledge_non_empty": f"{ne}/{n}",
+        "frozen_knowledge_correct": f"{corr}/{n}",
+        "two_sided_gate": "fact>=24/30 AND non_empty>0 AND correct>0",
+        "gate_pass": gate_pass,
+        "seconds": round(time.time() - began, 1),
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
