@@ -64,6 +64,9 @@ CRITICAL = (
     "data/intelligence_reports/write_strength.json",
     "data/intelligence_reports/multiwrite_train.json",
     "data/intelligence_reports/multiwrite_accumulation.json",
+    "data/intelligence_reports/multiwrite5_train.json",
+    "data/intelligence_reports/multiwrite5_accumulation.json",
+    "data/intelligence_reports/write_dynamics.json",
 )
 
 PRODUCERS = {
