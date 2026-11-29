@@ -56,6 +56,7 @@ CRITICAL = (
     "data/intelligence_reports/qwen_mem_ablation.json",
     "data/intelligence_reports/qwen_rmt_gate.json",
     "data/intelligence_reports/qwen_rmt_gate_verify.json",
+    "data/intelligence_reports/memory_mechanisms_fair.json",
 )
 
 PRODUCERS = {
