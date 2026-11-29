@@ -182,3 +182,29 @@ v1 在「表面变化、關係句式相同」的 gate 其實是 30/30——上�
 
 指令：`python scripts/probe_qwen_rmt_contract.py --samples 12`。限制：T4 答案有重複、T5 梯度 2/12 在小樣本波動範圍；al_step 非學得；尚未接聊天路徑、核心分未重測。 Heart: 不再在合成 fact
 gate 上刷分。
+
+## 10. 跨回合整合（2026-11-29）— 不硬接全域聊天路徑
+
+`stateful_runtime` 用 hash-bucket 佔位 tokenizer 且故意不寫回覆；把
+`QwenRMTStep`
+直接塞進去會餵垃圾 token、並可能把表層答案冒名為 core（合約禁止的錯）。因此改做有界的整合形狀驗證：
+
+`scripts/probe_qwen_rmt_cross_turn.py`：
+
+- 回合 1：真 Qwen token 教新事實 → `ai_step` → `CoreState.save`
+  （prompt 不含事實）。
+- 回合 2：`CoreState.load`（weights_hash 檢查）→ `attach` → 真 token 問 →
+  **由 core 自己的 logits 解碼答案**（不是模板、不是查表）。
+- 結果（12 題，留出關係句式）：帶 state **8/12**、無 state 對照
+  **0/12**、state 持久化 `true`。
+- provenance 如實記
+  `reply_produced_by=core logits`、`counted_in_intelligence_score=false`。
+
+限制：答案有重複（「紅紅色的」「巴黎巴黎」）；尚未計入核心分、未接全域聊天路由。下一步只在「能安全歸因給 core 且不傷生產回覆」的條件下考慮計入。
+
+### 10.1 為什麼不自動計入核心分（需人為決定）
+
+`is_core_backend()` 已含 `qwen`，且跨回合答案由 core
+logits 自己產生，表面上看可以計入。但 `report_intelligence.py`
+的核心分只認 benchmark `details` 裡每題的 `backend` +
+`passed`（dialogue/boundary 維度）；獨立 probe 不在那個 path 上。要計入就必須把它做成正規 benchmark 臂，這會把對外核心分從 0.00 改成非零——是量測定義的改動，不是接線 bug，因此不默默做。留下明確決定點給人為裁決。
