@@ -169,7 +169,8 @@ def main() -> int:
             model.eval()
             with torch.no_grad():
                 t = torch.tensor(
-                    [[1] + enc(teach) + [2] + enc("記住囉！") + [2]], device=model.device
+                    [[START] + enc(teach) + [EOS_ID] + enc("記住囉！") + [EOS_ID]],
+                    device=model.device,
                 )
                 _, state = model(t[:, :-1], None)
                 if mode == "zero":

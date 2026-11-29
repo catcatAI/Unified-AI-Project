@@ -34,3 +34,51 @@
 hf auth login                        # 需先登入（目前帳號：Lin023）
 hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetuned
 ```
+
+## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
+
+| 項目            | 內容                                                                       |
+| --------------- | -------------------------------------------------------------------------- |
+| HF repo         | `Lin023/angela-qwen-rmt`（public）                                         |
+| 建立時間        | 2026-11-29                                                                 |
+| 基底模型        | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`） |
+| 本地來源        | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）             |
+| 完整 checkpoint | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）         |
+
+### 檔案清單
+
+| 檔案                                                               | 說明                                                              |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `adapter.pt`                                                       | LoRA A/B + `mem` / `mem_write` / `mem_readout`，共 3,313,664 參數 |
+| `README.md`                                                        | model card：載入配方、實測 gate、限制                             |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）            |
+
+### 載入配方（必須照做，否則 state 失效）
+
+```python
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+import torch
+from train_qwen_rmt import QwenRMT  # scripts/ 在 sys.path
+
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-0.6B", dtype=torch.float32)
+base = get_peft_model(base, LoraConfig(r=8, lora_alpha=16,
+    target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"))
+model = QwenRMT(base, 32)
+payload = torch.load("adapter.pt", map_location="cpu", weights_only=False)
+model.load_state_dict(payload["state_dict"], strict=False)  # base 由公開 checkpoint 提供
+tok = AutoTokenizer.from_pretrained("<repo 本地目錄>")  # 用同一 tokenizer 編解碼
+```
+
+### 驗證
+
+```bash
+python scripts/verify_qwen_rmt_adapter.py --samples 30
+```
+
+2026-11-29 實測（在已上傳的 `adapter.pt` 上重跑）：real **26/30**、zero
+0、random 0、delta +26，gate **pass**；上傳檔 SHA-256
+`671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` 與本地一致。
+
+> 量測結果與誠實限制見
+> `docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md` §5。

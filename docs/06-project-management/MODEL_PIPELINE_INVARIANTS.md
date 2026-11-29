@@ -90,11 +90,19 @@ embedding 收到完全不同語意的 id（我方 BPE id 1=`<bos>`，Qwen id
 `train_qwen_rmt.py`：Qwen3-0.6B 預訓練語言能力 + RMT memory
 token/write/read 都在**同一份權重**內（base 凍結以省算力；memory 相關參數訓練）。
 
-| 量                   | 結果                                                                           |
-| -------------------- | ------------------------------------------------------------------------------ |
-| state 消融（留下集） | real **23/30**、zero 0、random 0，gate **pass**                                |
-| 自然對話             | 「天空為什麼是藍色的?」→ 散射解釋；「法國的首都是哪裡？」→「巴黎」；笑話有內容 |
-| 限制                 | 部分回答仍覆述問題或重複（「我是一名學生…」loop）；正確率未達外部及格線        |
+| 量                              | 結果                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| state 消融（訓練時）            | real 23/30、zero 0、random 0，gate pass（recall 仍用硬編碼 id 1/2）            |
+| state 消融（上傳 adapter 重測） | real **26/30**、zero 0、random 0，gate **pass**（正確 Qwen special tokens）    |
+| 自然對話                        | 「天空為什麼是藍色的?」→ 散射解釋；「法國的首都是哪裡？」→「巴黎」；笑話有內容 |
+| 限制                            | 部分回答仍覆述問題或重複（「我是一名學生…」loop）；正確率未達外部及格線        |
 
 checkpoint：`data/models/angela_qwen_rmt`（gitignored）。訓練 8,000 步、XPU、每 500 步存 checkpoint；eval 必須用與訓練同一 PEFT 包裝和 Qwen
 tokenizer。這是最接近「一個模型、一個 state、能對話、state 影響可測」的里程碑，但**尚非完成**：仍需消除重複、提高正确率、接上聊天路徑與正式評測。
+
+2026-11-29 續：訓練腳本的 `recall()` 仍硬編碼舊 BPE id `1`/`2`，已改正為 Qwen 的
+`<|im_start|>`/`<|im_end|>`。上傳用的小 adapter（LoRA + mem/mem_write/
+mem_readout，3,313,664 參數，12.68MB）以 `scripts/verify_qwen_rmt_adapter.py`
+在**正確 special tokens** 下重測：real 26/30、zero 0、random 0（gate
+pass）。adapter 已上傳 `Lin023/angela-qwen-rmt`；完整 2.3GB
+checkpoint 只在本地。

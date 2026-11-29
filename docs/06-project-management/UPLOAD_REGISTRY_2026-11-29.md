@@ -1,0 +1,120 @@
+<!--
+  FILE_PATH: docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md
+  FILE_TYPE: documentation
+  PURPOSE: 過程／研究／實作／結果 對照，與 GitHub / Hugging Face 上傳現況
+  VERSION: 1.0.0-dev
+  STATUS: active
+  LANGUAGE: zh-TW
+  LAST_MODIFIED: 2026-11-29
+-->
+
+# 上傳與產出登錄表（2026-11-29）
+
+> 目的：把「過程、研究、實作、結果」分清楚，並標明每一項**在哪裡**（GitHub、Hugging
+> Face、或只在本地）。所有數值以可重跑的指令為準，不引用口頭結論。
+
+## 0. 一句話現況
+
+- **GitHub**：`main` 與 `origin/main` 同步於 `3b55dd7bf`（ahead = 0）。
+- **Hugging Face**：帳號
+  `Lin023`；`Lin023/tln-qwen3-finetuned`（舊 LoRA）已上傳；
+  `Lin023/angela-qwen-rmt`（本輪 RMT adapter）見 §3。
+- **本地 only**：2.3GB fp32 完整 checkpoint、477k
+  session 語料、base 模型——體積大或可由公開來源重建，**不上傳**（見 §4）。
+
+## 1. 過程／研究／實作／結果 對照
+
+| 類別     | 內容                                                                       | 檔案 / 提交                                                                                        | 位置                             |
+| -------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------- |
+| **過程** | 資源盤點、語料下載與正規化（477,108 sessions / 206M tokens / 32k BPE）     | `MODEL_AND_LLM_PROGRESS_2026-11-26.md`；`scripts/prepare_core_corpus.py`；`2af672192`、`ca9e07155` | GitHub                           |
+| **過程** | 各階段底層演算法、合理數值、bug 清單                                       | `MODEL_PIPELINE_INVARIANTS.md`；`3259a417c`                                                        | GitHub                           |
+| **過程** | 完整研究歷史與負結果                                                       | `CORE_MODEL_SYNTHESIS_2026-11-27.md`                                                               | GitHub                           |
+| **研究** | 為何 state 沒被用：detach 梯度、write 位置、EOS off-by-one、tokenizer 混用 | `CORE_GAP_ANALYSIS.md`；`e521d370c`、`449368370`、`b93105710`、`3259a417c`                         | GitHub                           |
+| **研究** | 從頭訓練五次皆未證明 state 使用；規模上界 304M                             | `07d4e0159`、`7655f39c7`、`253cfe511`                                                              | GitHub                           |
+| **實作** | RMT + BPTT、write CE 監督、固定 state、curriculum                          | `fe0a1bb73`、`8ed82e86d`、`b48197373`、`a4d1fc7c5`                                                 | GitHub                           |
+| **實作** | 最終「一份模型」訓練腳本、凍結 base + 小瓶頸、定期 checkpoint、eval 驗證器 | `scripts/train_qwen_rmt.py`、`scripts/verify_qwen_rmt_adapter.py`；`12907659b`、`b31ce5918`        | GitHub                           |
+| **結果** | state gate 突破（真 state 遠高於零/隨機）                                  | `7a0ab661c`、`b3f6cd567`、`3b55dd7bf`；`MODEL_PIPELINE_INVARIANTS.md` §6                           | GitHub                           |
+| **結果** | 原始量測 JSON（含 ablation 與樣本）                                        | `data/intelligence_reports/qwen_rmt.json`、`qwen_rmt_adapter_verify.json`                          | 本地 only（資料目錄 gitignored） |
+| **結果** | 可下載的小體積 adapter（LoRA + memory 參數）                               | `Lin023/angela-qwen-rmt`                                                                           | Hugging Face                     |
+
+## 2. GitHub 提交與同步狀態
+
+| 項目                                     | 值                                                   |
+| ---------------------------------------- | ---------------------------------------------------- |
+| remote                                   | `https://github.com/catcatAI/Unified-AI-Project.git` |
+| 本地 HEAD                                | `3b55dd7bf`                                          |
+| `origin/main`                            | `3b55dd7bf`                                          |
+| `git rev-list --count origin/main..main` | `0`                                                  |
+| `git ls-remote origin HEAD`              | `3b55dd7bf…`（與本地一致）                           |
+
+本輪相关提交（舊→新）：
+
+```
+3259a417c Add pipeline invariants doc; fix Qwen RMT tokenizer mixing
+12907659b Qwen RMT CPU: freeze base + small-code-bottleneck readout
+b31ce5918 Add periodic checkpoint to Qwen RMT training (survive harness restarts)
+3b55dd7bf docs: one-model milestone — state gate 23/30 + coherent dialogue (partial)
+```
+
+> 先前「push 卡在憑證」的狀態已消失：直接比對 `ls-remote`
+> 與本地 HEAD 一致，不需要再手動 push。驗證指令見 §5。
+
+## 3. Hugging Face 狀態
+
+### 3.1 `Lin023/tln-qwen3-finetuned`（已上傳，2026-11-25）
+
+由 `docs/03-technical-architecture/HF_MODEL_RELEASES.md` 登錄並逐檔比對過：
+`README.md`、`adapter_config.json`、`adapter_model.safetensors`(18.4M)、
+`chat_template.jinja`、`tokenizer.json`(11.4M)、`tokenizer_config.json`、`.gitattributes`。
+
+### 3.2 `Lin023/angela-qwen-rmt`（本輪）
+
+| 檔案                                                               | 來源                                                | 說明                                                                                                                                  |
+| ------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter.pt`                                                       | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt` | LoRA + mem/mem_write/mem_readout，3,313,664 參數，12.68MB；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` |
+| `README.md`                                                        | 本 repo 的 model card                               | 載入配方、實測 gate、誠實限制                                                                                                         |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                | 與訓練時一致，避免再次混用 tokenizer                                                                                                  |
+
+**為什麼只傳 adapter**：完整 checkpoint `data/models/angela_qwen_rmt/model.pt`
+是 2.3GB fp32 `state_dict`，其中 ~2.87GB 是未訓練的 Qwen
+base。base 可公開下載，上傳完整檔只会造成重複與混亂。
+
+## 4. 只在本地、不上傳的產出
+
+| 路徑                                             | 大小   | 原因                                              |
+| ------------------------------------------------ | ------ | ------------------------------------------------- |
+| `data/models/angela_qwen_rmt/model.pt`           | 2.3GB  | 含未訓練 base；已由 adapter + 公開 base 取代      |
+| `data/models/qwen3-0.6b/`                        | ~2.4GB | 公開模型 `Qwen/Qwen3-0.6B` 可直接下載             |
+| `data/core_corpus/`（477k sessions + tokenizer） | 數 GB  | 衍生資料，`scripts/prepare_core_corpus.py` 可重建 |
+| `data/intelligence_reports/*.json`               | 小     | 量測紀錄；追蹤用的是 `docs/` 內的摘要             |
+
+## 5. 驗證指令（可機械重驗）
+
+```bash
+# GitHub：本地與遠端一致
+git rev-list --count origin/main..main     # 0
+git ls-remote origin HEAD                   # == git rev-parse HEAD
+
+# Hugging Face：列出 repo 檔案
+hf models list Lin023/angela-qwen-rmt --tree
+hf models list Lin023/tln-qwen3-finetuned --tree
+
+# adapter：重跑 state 消融（真 / 零 / 隨機）
+python scripts/verify_qwen_rmt_adapter.py --samples 30
+```
+
+最後一次 adapter 驗證（2026-11-29T14:01:15，記錄於
+`data/intelligence_reports/qwen_rmt_adapter_verify.json`）：real **26/30**、zero
+0、random 0、delta +26，gate **pass**。這是在**已上傳的 adapter.pt**
+上、用同 repo 的 tokenizer 與 Qwen special
+tokens 重跑的結果（不是引用訓練時舊紀錄）。
+
+## 6. 誠實限制（不要混淆）
+
+- state
+  gate 是**自訂的 held-out 代號回憶**，不是外部智能及格線；不能說成「模型智能 6 分」。
+- 一份模型 = Qwen 預訓練語言 + RMT
+  state 在同一份權重；**base 凍結**是為了省算力，不是「兩個模型接力」。
+- 自然對話已從罐頭 template 改善（散射解釋、「巴黎」、有結構的笑話），但仍有覆述問題／重複；未達外部基準。
+- 官方核心分仍 **0.00/10**，系統分
+  **6.41/10**（表層聚合）——本輪沒有改變這兩個定義分數。
