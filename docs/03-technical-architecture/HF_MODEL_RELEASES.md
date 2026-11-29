@@ -101,6 +101,10 @@ python scripts/verify_qwen_rmt_adapter.py --samples 30
 0、random 0、delta +26，gate **pass**；上傳檔 SHA-256
 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4` 與本地一致。
 
+**糾正（2026-11-29）**：此 gate 是合成代號回想；自然對話樣本是在 `state=None`
+下產生。帶真 state 的整合測試會退化成代號循環，詳見 HF card 與
+`MODEL_PIPELINE_INVARIANTS.md` §6。
+
 > 量測結果與誠實限制見
 > `docs/06-project-management/UPLOAD_REGISTRY_2026-11-29.md` §5。
 

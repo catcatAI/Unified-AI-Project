@@ -85,20 +85,24 @@ embedding 收到完全不同語意的 id（我方 BPE id 1=`<bos>`，Qwen id
 | RMT 參數               | 59M（d512/l4/K32）              | 59M              |
 | 語言 loss              | < ln(vocab) 且持續下降          | 5–10（收斂不足） |
 
-## 6. 一個模型同時達成 state 與對話（2026-11-29）
+## 6. 一份權重裡有 state 與語言，但兩者尚未在同一路徑驗證（2026-11-29）
 
 `train_qwen_rmt.py`：Qwen3-0.6B 預訓練語言能力 + RMT memory
 token/write/read 都在**同一份權重**內（base 凍結以省算力；memory 相關參數訓練）。
 
-| 量                              | 結果                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| state 消融（訓練時）            | real 23/30、zero 0、random 0，gate pass（recall 仍用硬編碼 id 1/2）            |
-| state 消融（上傳 adapter 重測） | real **26/30**、zero 0、random 0，gate **pass**（正確 Qwen special tokens）    |
-| 自然對話                        | 「天空為什麼是藍色的?」→ 散射解釋；「法國的首都是哪裡？」→「巴黎」；笑話有內容 |
-| 限制                            | 部分回答仍覆述問題或重複（「我是一名學生…」loop）；正確率未達外部及格線        |
+| 量                              | 結果                                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| state 消融（訓練時）            | real 23/30、zero 0、random 0，gate pass（recall 仍用硬編碼 id 1/2）                                |
+| state 消融（上傳 adapter 重測） | real **26/30**、zero 0、random 0，gate **pass**（正確 Qwen special tokens）                        |
+| 對話（**state=None**）          | 「天空為什麼是藍色的?」→ 散射解釋；「法國的首都是哪裡？」→「巴黎」；笑話有內容                     |
+| 整合測試（**帶真 state**）      | 教「記住我的名字是小明。」再問「我叫什麼名字？」→ `M1M21` 重複；zero→亂碼；state=None→「我叫小明」 |
+| 結論                            | state 只證明能記合成代號；**未證明能影響自然對話**，且真 state 反而破壞自然回答                    |
 
 checkpoint：`data/models/angela_qwen_rmt`（gitignored）。訓練 8,000 步、XPU、每 500 步存 checkpoint；eval 必須用與訓練同一 PEFT 包裝和 Qwen
-tokenizer。這是最接近「一個模型、一個 state、能對話、state 影響可測」的里程碑，但**尚非完成**：仍需消除重複、提高正确率、接上聊天路徑與正式評測。
+tokenizer。這是最接近「一份權重裡同時有語言與 state」的里程碑，但**尚非完成**：之前的對話樣本是在
+`state=None`
+下產生，只證明語言未被破壞；state 影響只在合成代號回想上量到。整合測試顯示真 state 會讓自然問答退化成代號字串，因此
+**不能說「state 驅動了對話」**。下一步要把 write 監督從 36 字代號改為自然內容，並用「帶 state」的整合 gate 重新量測。
 
 2026-11-29 續：訓練腳本的 `recall()` 仍硬編碼舊 BPE id `1`/`2`，已改正為 Qwen 的
 `<|im_start|>`/`<|im_end|>`。上傳用的小 adapter（LoRA + mem/mem_write/
@@ -106,3 +110,10 @@ mem_readout，3,313,664 參數，12.68MB）以 `scripts/verify_qwen_rmt_adapter.
 在**正確 special tokens** 下重測：real 26/30、zero 0、random 0（gate
 pass）。adapter 已上傳 `Lin023/angela-qwen-rmt`；完整 2.3GB
 checkpoint 只在本地。
+
+2026-11-29 再糾正：先前引用的對話樣本（`散射解釋`／`巴黎`）生成時傳入的是
+`state=None`，不是攜帶 state 的對話。整合探針（教自然事實→帶 state 問）的結果如表：real
+state 輸出 `M1M21…`／`1B1A…` 代號循環，zero 為亂碼， `state=None`
+反而答對「我叫小明」。代表 `mem_readout`
+的 36 字 CE 監督把 state 訓練成「代號暫存器」，尚未成為可用的對話記憶。重現指令：
+`python scripts/probe_stateful_dialogue.py`。HF card 已同步更正。
