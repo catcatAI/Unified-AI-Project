@@ -356,3 +356,18 @@ critical；multiwrite 部分改善（R1 30/30、R2 12/30、R4 7/30、集合外 0
 所以 write 是**累加式**：第二筆沒有洗掉第一筆，只是所有 slot 被小幅更新。R4 卡住不是覆蓋，是「更新太平均、沒學到哪個 slot 代表哪筆 fact」。
 
 **因此槓桿判斷反轉**：再多訓練是合理的（不是我原先以為的「該換機制」）。若 20 題確認，下一步是邁代式加大 multiwrite 訓練（更多步／facts-per-session），而不是改 write 機制。這是一次「便宜診斷擋住錯誤方向」的實例——避免走錯没發現。
+
+## 17. write dynamics 20 題定案 + 迭代訓練（2026-11-29）
+
+`write_dynamics.json`（20 題）：cos(s1,s2)=0.9001、relative change 0.4675、32/32
+slot 小幅变化、`overwrite_dominates: false` —
+**累加式 write 定案**。R4 停滯不是覆蓋，是更新太平均（沒學會 slot 與 fact 的對應），所以槓桿是再訓練而非改機制（與 §16 的 5 題 smoke 一致）。
+
+迭代訓練（跑前登記，門檻不改）：從 300 步 multiwrite adapter 繼續，
+`facts-per-session 3→5`、`steps 300→600`、`lr 1e-4→5e-5`（低以保持已學）、
+`sessions 5000 / batch 1 / max-len 128`（可行資源規模）。Smoke step 0
+loss=7.16（5 facts 較難，正常）。
+
+**判定**（完成後用同一 `probe_state_accumulation` 種子 20261206）：R1 ≥24/30、R4
+≥12/30（從 7）、集合外答案下降。三項全過才算修好；不過就照實記「5
+facts 仍不足」，不降門檻、不無限迭代。
