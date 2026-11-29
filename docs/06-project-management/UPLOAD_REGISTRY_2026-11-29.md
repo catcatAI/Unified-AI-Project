@@ -15,8 +15,8 @@
 
 ## 0. 一句話現況
 
-- **GitHub**：遠端在
-  `3b55dd7bf`；本機另有 3 個整理提交（含本文件所在的提交）因無憑證尚未 push（見 §2）。
+- **GitHub**：遠端在 `3b55dd7bf`；本機另有整理提交因無憑證尚未 push（確切數量見
+  `git rev-list --count origin/main..main`，§2）。
 - **Hugging Face**：帳號
   `Lin023`；`Lin023/tln-qwen3-finetuned`（舊 LoRA）已上傳；
   `Lin023/angela-qwen-rmt`（本輪 RMT adapter）見 §3。
@@ -45,7 +45,7 @@
 | remote                                   | `https://github.com/catcatAI/Unified-AI-Project.git` |
 | 本地 HEAD                                | 本文件所在的提交（見 `git rev-parse HEAD`）          |
 | `origin/main`（遠端實際）                | `3b55dd7bf`                                          |
-| `git rev-list --count origin/main..main` | `3`（**尚未上傳**）                                  |
+| `git rev-list --count origin/main..main` | 大於 0 = **尚未上傳**（每次提交後重算）              |
 | `git ls-remote origin HEAD`              | `3b55dd7bf…`                                         |
 
 已上傳的提交（舊→新）：
@@ -74,13 +74,26 @@ face36c7e Organize uploads: HF RMT adapter registry + reproducible gate verifier
 
 ## 3. Hugging Face 狀態
 
-### 3.1 `Lin023/tln-qwen3-finetuned`（已上傳，2026-11-25）
+### 3.0 雙向可達（GitHub ↔ HF）
+
+- GitHub → HF：本文件與
+  [`HF_MODEL_RELEASES.md`](../03-technical-architecture/HF_MODEL_RELEASES.md)
+  都有兩個 repo 的可點 URL。
+- HF → GitHub：兩個 model card 都連結回
+  `https://github.com/catcatAI/Unified-AI-Project`
+  的相對應源檔（訓練腳本、驗證器、上傳登錄表）。
+- 差異對照表：
+  [`HF_MODEL_RELEASES.md` §0](../03-technical-architecture/HF_MODEL_RELEASES.md)。
+  **兩者基底同為 Qwen3-0.6B，但不是同一個模型**：前者是標準 PEFT
+  LoRA（無 state），後者才有 RMT 內部 state。
+
+### 3.1 [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned)（已上傳，2026-11-25）
 
 由 `docs/03-technical-architecture/HF_MODEL_RELEASES.md` 登錄並逐檔比對過：
 `README.md`、`adapter_config.json`、`adapter_model.safetensors`(18.4M)、
 `chat_template.jinja`、`tokenizer.json`(11.4M)、`tokenizer_config.json`、`.gitattributes`。
 
-### 3.2 `Lin023/angela-qwen-rmt`（本輪）
+### 3.2 [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（本輪）
 
 | 檔案                                                               | 來源                                                | 說明                                                                                                                                  |
 | ------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |

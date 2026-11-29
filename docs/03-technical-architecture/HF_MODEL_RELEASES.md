@@ -1,27 +1,45 @@
-# 模型釋放索引：Hugging Face（從 GitHub 可找到 HF 檔案位置）
+# 模型釋放索引：Hugging Face（GitHub ↔ HF 雙向可達）
 
-> 備註：存在於 Hugging Face 上的模型檔案、repo 與來源目錄，均在本文件檢索。
+> 備註：存在於 Hugging
+> Face 上的模型檔案、repo 與來源目錄，均在本文件檢索。兩個 HF
+> repo 都連結回本文件與 `UPLOAD_REGISTRY`，因此從任一邊都能找到另一邊。
+
+## 0. 兩個 repo 不一樣（不是同一個模型換標題）
+
+|              | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned) | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)   |
+| ------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 機制         | 標準 PEFT LoRA（r=16、alpha=32、q/k/v/o_proj），**無 state**                      | LoRA（r=8、q/v_proj）＋ `mem`/`mem_write`/`mem_readout`，**state 在權重內** |
+| 上傳權重大小 | 18.4MB（`adapter_model.safetensors`）                                             | 12.68MB（`adapter.pt`）                                                     |
+| key 數       | 224 個 lora key、0 個 mem key                                                     | 116 個 key（lora＋mem），3,313,664 參數                                     |
+| 載入方式     | `PeftModel.from_pretrained`                                                       | 必須用 `QwenRMT` wrapper（本 repo `scripts/train_qwen_rmt.py`）             |
+| 建立時間     | 2026-11-25（HF 頁面的「Updated / 22」是修改時間與下載數，不是版本）               | 2026-11-29                                                                  |
+| 用途         | 早期一般 LoRA 微調                                                                | 一份模型＋state 的里程碑；held-out 26/30 vs 0/0                             |
+
+> 兩者都用同一個 base
+> `Qwen/Qwen3-0.6B`，所以**容易誤以為是同一個東西**；差別在於有沒有 RMT
+> state 機制，以及是否為標準 PEFT 格式。
 
 ## 1. `Lin023/tln-qwen3-finetuned`（PEFT LoRA adapter，Qwen3-0.6B 微調）
 
-| 項目                                                          | 內容                                      |
-| ------------------------------------------------------------- | ----------------------------------------- |
-| HF repo                                                       | `Lin023/tln-qwen3-finetuned`（public）    |
-| 建立時間                                                      | 2026-11-25T09:24:55+00:00                 |
-| 基底模型                                                      | `Qwen/Qwen3-0.6B`（`library_name: peft`） |
-| 本地來源（GitHub 版本控制內；`data/` 目錄為 gitignored 資料） | `data/models/qwen3-0.6b-finetuned/`       |
+| 項目                                                          | 內容                                                                                                            |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| HF repo                                                       | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned)（public）                     |
+| HF model card                                                 | [`README.md`](https://huggingface.co/Lin023/tln-qwen3-finetuned/blob/main/README.md)（2026-11-29 改為如實內容） |
+| 建立時間                                                      | 2026-11-25T09:24:55+00:00                                                                                       |
+| 基底模型                                                      | `Qwen/Qwen3-0.6B`（`library_name: peft`）                                                                       |
+| 本地來源（GitHub 版本控制內；`data/` 目錄為 gitignored 資料） | `data/models/qwen3-0.6b-finetuned/`                                                                             |
 
-### 檔案清單（驗證日 2026-11-26：`hf download Lin023/tln-qwen3-finetuned --dry-run`）
+### 檔案清單（驗證日 2026-11-29：`hf models list Lin023/tln-qwen3-finetuned --tree`）
 
-| 檔案                        | 大小（Hub） | 本地相同？                         |
-| --------------------------- | ----------- | ---------------------------------- |
-| `README.md`                 | 5.2K        | 是（5,235 bytes）                  |
-| `adapter_config.json`       | 1.2K        | 是（1,203 bytes）                  |
-| `adapter_model.safetensors` | 18.4M       | 是（18,380,008 bytes）             |
-| `chat_template.jinja`       | 4.2K        | 是（4,168 bytes）                  |
-| `tokenizer.json`            | 11.4M       | 是（11,422,928 bytes）             |
-| `tokenizer_config.json`     | 693.0       | 是（693 bytes）                    |
-| `.gitattributes`            | 1.6K        | 由 HF Hub 自動管理（本地無需對應） |
+| 檔案                        | 大小（Hub） | 本地相同？                                   |
+| --------------------------- | ----------- | -------------------------------------------- |
+| `README.md`                 | 2.2K        | 2026-11-29 重寫（原為 5,235 bytes 空白模板） |
+| `adapter_config.json`       | 1.2K        | 是（1,203 bytes）                            |
+| `adapter_model.safetensors` | 18.4M       | 是（18,380,008 bytes）                       |
+| `chat_template.jinja`       | 4.2K        | 是（4,168 bytes）                            |
+| `tokenizer.json`            | 11.4M       | 是（11,422,928 bytes）                       |
+| `tokenizer_config.json`     | 693.0       | 是（693 bytes）                              |
+| `.gitattributes`            | 1.6K        | 由 HF Hub 自動管理（本地無需對應）           |
 
 ### 檔案存在確認（無遺漏）
 
@@ -37,13 +55,14 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 ## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
 
-| 項目            | 內容                                                                       |
-| --------------- | -------------------------------------------------------------------------- |
-| HF repo         | `Lin023/angela-qwen-rmt`（public）                                         |
-| 建立時間        | 2026-11-29                                                                 |
-| 基底模型        | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`） |
-| 本地來源        | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）             |
-| 完整 checkpoint | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）         |
+| 項目            | 內容                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| HF repo         | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)（public）                   |
+| HF model card   | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link） |
+| 建立時間        | 2026-11-29                                                                                            |
+| 基底模型        | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                            |
+| 本地來源        | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（12.68MB）                                        |
+| 完整 checkpoint | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                    |
 
 ### 檔案清單
 
