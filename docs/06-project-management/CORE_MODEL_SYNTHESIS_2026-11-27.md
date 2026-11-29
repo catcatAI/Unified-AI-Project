@@ -175,3 +175,32 @@ cache**——state 影響對話已被因果消融量到。
 - checkpoint：`data/models/angela_rmt_language`（gitignored），`gate.pass=true`。
 - **核心模型尚未「完成」**：還缺連貫語言、EOS 訓練、與生產聊天路徑接線。不能再把 state
   gate 通過當成全部完成。
+
+## 7. 研究分叉：哪條離需求近、何時拐離（2026-11-29 補記）
+
+需求錨點只有一個（§1）：**一份權重＋一個模型自己的 state＋自己生成語言＋state影響可因果消融**；核心分只算核心自己產生且正確的答案。
+
+| 分叉                    | 時間        | 研究什麼                                                                                                      | 離需求的距離                                                                                        | 證據                                            |
+| ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 表層／評測路徑          | 10/21–11/26 | 人話標準、模板、檢索、確定性工具、六維分數                                                                    | 最遠：系統 6.41 但核心 0.00，正確答案由表層產生                                                     | `provenance_census` produced=0；§X #275         |
+| token-SNN／ED3N／GARDEN | 10/24–11/27 | 表徵、surrogate gradient、108M、scale-up、KD、SNN vs GRU／Transformer                                         | 中遠：是神經核心但無 state、無對話；GRU 0.680 > SNN 0.349 排除「架構缺陷」，剩規模                  | `CORE_GAP_ANALYSIS.md` §36、`core_control.json` |
+| TLN Phase 0–13          | 11/23–11/25 | attention、VAE／對比、self-model、episodic、CoT、HNM、DPO、computation container、calculator、routing、format | 遠：多數 B1 0–1/75，產出分類頭／格式化器，不是會說話的 state 模型                                   | `CUSTOM_ARCHITECTURE_PLAN.md`                   |
+| `tln-qwen3-finetuned`   | 11/25       | 標準 LoRA SFT（Qwen3-0.6B）                                                                                   | 中：會對話但**無 state**（224 lora key、0 mem key）                                                 | HF `adapter_config.json`；GitHub `61d155cb1`    |
+| 從頭訓練 RMT            | 11/27–11/28 | 從零 RMT＋state gate                                                                                          | 中近：state 可測 24/30→27/30，但語言不合格（重複片段）                                              | 本文 §6                                         |
+| **Qwen ＋ RMT**         | 11/28–11/29 | 預訓練語言與 RMT state 放進同一份權重                                                                         | **最近**：real 26/30 vs zero/random 0/0，且有散射解釋／「巴黎」等對話；仍未達外部及格線，核心分仍 0 | `qwen_rmt_adapter_verify.json`；HF card         |
+
+**拐離點（照實記）**：
+
+1. 10/21–23：把罐頭句／查表當成智能來養，量測被模板餵高；10/23 以 §X
+   #272（撤回「湧現」、記憶≠學習）與 §X #275（只認核心）修正，並立分層契約。
+2. 11/23–25：TLN Phase
+   0–13 從「一個會說話的 state 模型」拐到分類頭／格式化器與多架構 A/B，11/25 以
+   `tln-qwen3-finetuned`（會說話但無 state）收尾——這是最大的一次拐離。
+3. 11/27：`MODEL_AND_LLM_PROGRESS`
+   §8 的「產品線」（核心當腦、llama.cpp 當嘴）明確違反 R1「一份權重」；研究線才對，但必須換題目／協定。
+4. 11/28：混語料把 state 沖掉（0/30）、混用兩個 tokenizer（step-0 loss
+   9.45）、XPU device lost——都是實作上的小拐彎，已用 curriculum／同一 Qwen
+   tokenizer／凍結 base＋小瓶頸修回來。
+
+一句話：真正一路朝需求走的是 **11/28 之後的 RMT →
+Qwen+RMT**；在此之前大半力氣花在「量測口徑」與「表徵／規模／分類任務」，TLN 那段是主線之外最長的岔路。
