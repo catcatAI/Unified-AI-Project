@@ -52,6 +52,8 @@ CRITICAL = (
     "data/intelligence_reports/qwen_rmt_contract.json",
     "data/intelligence_reports/qwen_rmt_cross_turn.json",
     "data/intelligence_reports/qwen_core_frozen.json",
+    "data/intelligence_reports/qwen_empty_diagnosis.json",
+    "data/intelligence_reports/qwen_mem_ablation.json",
 )
 
 PRODUCERS = {
