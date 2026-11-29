@@ -14,6 +14,12 @@ Pre-registered integrated gate (written before the run):
   random / none). PASS iff real >= 12/30, real - max(zero,random) >= 8,
   and zero <= 5/30. `none` is a control: if it already answers, the state
   is not needed and the gate is meaningless.
+
+Paraphrase variant (`--diverse-templates --heldout-gate`): trains on two
+relation families per attribute and evaluates on a DIFFERENT relation wording
+never seen in training. Pre-registered v2 criterion (written before the run):
+real >= 24/30 (v1 baseline measured at 20/30 with the same held-out gate),
+delta >= 16, zero <= 5.
 """
 
 from __future__ import annotations
@@ -44,6 +50,39 @@ ATTRS = {
     "工作": ("工程師", "醫生", "老師", "畫家", "廚師"),
 }
 
+# Two surface families per attribute are used in diverse training. Held-out
+# families use a DIFFERENT relation wording, not just different filler words.
+RELATIONS = {
+    "最喜歡的顏色": {
+        "train": [
+            ("記住：{e}的{a}是{v}。", "{e}的{a}是什麼？"),
+            ("{e}最喜歡的顏色是{v}。", "{e}最喜歡什麼顏色？"),
+        ],
+        "held": [("有人說{e}偏愛{v}。", "{e}偏愛什麼顏色？")],
+    },
+    "出生的城市": {
+        "train": [
+            ("記住：{e}的{a}是{v}。", "{e}的{a}是什麼？"),
+            ("{e}出生在{v}。", "{e}出生在哪裡？"),
+        ],
+        "held": [("順便一提，{e}來自{v}。", "{e}來自哪裡？")],
+    },
+    "最喜歡的水果": {
+        "train": [
+            ("記住：{e}的{a}是{v}。", "{e}的{a}是什麼？"),
+            ("{e}最喜歡吃{v}。", "{e}最喜歡吃什麼水果？"),
+        ],
+        "held": [("{e}愛吃{v}喔。", "{e}愛吃什麼？")],
+    },
+    "工作": {
+        "train": [
+            ("記住：{e}的{a}是{v}。", "{e}的{a}是什麼？"),
+            ("{e}的工作是{v}。", "{e}做什麼工作？"),
+        ],
+        "held": [("別忘了，{e}當{v}。", "{e}當什麼？")],
+    },
+}
+
 
 def entity(rng: random.Random) -> str:
     a = "ZKBRMVTLNS"
@@ -51,12 +90,20 @@ def entity(rng: random.Random) -> str:
     return "".join(rng.choice(a) + rng.choice(b) for _ in range(3)).capitalize()
 
 
-def fresh_fact(rng: random.Random) -> Tuple[List[Tuple[str, str]], str]:
+def fresh_fact(
+    rng: random.Random, diverse: bool = False, heldout: bool = False
+) -> Tuple[List[Tuple[str, str]], str]:
     who = entity(rng)
     attr = rng.choice(list(ATTRS))
     value = rng.choice(ATTRS[attr])
-    teach = f"記住：{who}的{attr}是{value}。"
-    ask = f"{who}的{attr}是什麼？"
+    if heldout:
+        teach_t, ask_t = rng.choice(RELATIONS[attr]["held"])
+    elif diverse:
+        teach_t, ask_t = rng.choice(RELATIONS[attr]["train"])
+    else:
+        teach_t, ask_t = "記住：{e}的{a}是{v}。", "{e}的{a}是什麼？"
+    teach = teach_t.format(e=who, a=attr, v=value)
+    ask = ask_t.format(e=who, a=attr)
     return [(teach, "記住囉！"), (ask, value)], value
 
 
@@ -71,6 +118,9 @@ def main() -> int:
     p.add_argument("--synthetic-ratio", type=float, default=0.25)
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="xpu")
     p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--diverse-templates", action="store_true")
+    p.add_argument("--heldout-gate", action="store_true")
+    p.add_argument("--init-adapter", default="")
     p.add_argument("--save-dir", default=str(REPO / "data" / "models" / "angela_qwen_rmt_fact"))
     p.add_argument(
         "--adapter-dir", default=str(REPO / "data" / "artifacts" / "angela_qwen_rmt_fact_adapter")
@@ -104,6 +154,10 @@ def main() -> int:
     for param in base.parameters():
         param.requires_grad = False
     model = QwenRMT(base, args.memory).to(torch.device(args.device))
+    if args.init_adapter:
+        payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
+        model.load_state_dict(payload["state_dict"], strict=False)
+        print(f"initialised from {args.init_adapter}", flush=True)
     model.train()
     opt = torch.optim.AdamW([x for x in model.parameters() if x.requires_grad], lr=args.lr)
 
@@ -115,7 +169,7 @@ def main() -> int:
         total = 0.0
         for _ in range(args.batch):
             if rng.random() < args.synthetic_ratio:
-                session, _ = fresh_fact(rng)
+                session, _ = fresh_fact(rng, diverse=args.diverse_templates)
                 facts_seen += 1
             else:
                 session = sessions[rng.randrange(len(sessions))]
@@ -150,7 +204,9 @@ def main() -> int:
     def integrated(mode: str, samples: int) -> Tuple[int, list]:
         hits, shown = 0, []
         for _ in range(samples):
-            session, value = fresh_fact(rng)
+            session, value = fresh_fact(
+                rng, diverse=args.diverse_templates, heldout=args.heldout_gate
+            )
             model.eval()
             with torch.no_grad():
                 teach, ask = session[0], session[1]
@@ -203,6 +259,8 @@ def main() -> int:
         },
         "gate_pass": gate_pass,
         "pre_registered": "real>=12/30, delta>=8, zero<=5/30",
+        "diverse_training_templates": args.diverse_templates,
+        "heldout_paraphrase_gate": args.heldout_gate,
         "samples": samples,
     }
     out = Path(args.out)
