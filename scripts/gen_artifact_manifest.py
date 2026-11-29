@@ -59,6 +59,9 @@ CRITICAL = (
     "data/intelligence_reports/memory_mechanisms_fair.json",
     "data/intelligence_reports/amortized_cost.json",
     "data/intelligence_reports/lrt_feasibility.json",
+    "data/intelligence_reports/duty_day_smoke.json",
+    "data/intelligence_reports/state_accumulation.json",
+    "data/intelligence_reports/write_strength.json",
 )
 
 PRODUCERS = {
