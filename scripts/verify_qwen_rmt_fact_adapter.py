@@ -36,6 +36,9 @@ def main() -> int:
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--samples", type=int, default=30)
+    p.add_argument(
+        "--heldout", action="store_true", help="use relation phrasings never seen in training"
+    )
     p.add_argument("--seed", type=int, default=20261130)
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
@@ -55,7 +58,7 @@ def main() -> int:
     def run(mode: str):
         hits, shown = 0, []
         for _ in range(args.samples):
-            session, value = fresh_fact(rng)
+            session, value = fresh_fact(rng, diverse=args.heldout, heldout=args.heldout)
             teach, ask = session[0], session[1]
             with torch.no_grad():
                 t = torch.tensor(
@@ -92,6 +95,7 @@ def main() -> int:
         "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "adapter": args.adapter,
         "seed": args.seed,
+        "heldout_paraphrase_gate": args.heldout,
         "samples_per_mode": args.samples,
         "trainable_params": sum(v.numel() for v in payload["state_dict"].values()),
         "integrated_ablation": {
