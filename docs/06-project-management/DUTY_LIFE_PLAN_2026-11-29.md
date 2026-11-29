@@ -394,3 +394,12 @@ multiwrite 只教「多筆共存」（沒專門教覆蓋規則），結果：R2 
 
 **判定方式**（不改門檻）：正在跑的 iteration-2（facts-per-session
 5）完成後，看 CORR 是否同步上升。若 CORR 明顯落後 R2，才需專門教覆蓋規則；若同步上升，使用者的「一律是沒練過」判斷完全成立。
+
+## 19. iteration-2 訓練完成（facts 5 / 600 步）
+
+從 multiwrite 300 步 adapter 繼續：`facts-per-session 5`、`steps 600`、
+`lr 5e-5`（低以保持已學）、`sessions 5000 / batch 1 / max-len 128 / synthetic 0.5`、每 200 步 checkpoint。loss 降到 0.37，adapter 含
+`mem_gate`。
+
+**判定在跑**（同一 probe／種子 20261206），門檻不改：R1 ≥24/30、R4
+≥12/30（iteration-1 是 7）、集合外下降。關鍵判別（§18）：CORR 是否跟 R2 同步上升——若是，使用者的「一律是沒練過」判斷成立；若 CORR 明顯落後，才需專門教覆蓋規則。
