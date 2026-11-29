@@ -51,6 +51,7 @@ CRITICAL = (
     "data/intelligence_reports/qwen_rmt_fact_v2_paraphrase_verify.json",
     "data/intelligence_reports/qwen_rmt_contract.json",
     "data/intelligence_reports/qwen_rmt_cross_turn.json",
+    "data/intelligence_reports/qwen_core_frozen.json",
 )
 
 PRODUCERS = {
