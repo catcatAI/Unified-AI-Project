@@ -37,7 +37,7 @@ class QwenRMTStep:
         base_path: os.PathLike[str] | str,
         *,
         device: str = "cpu",
-        al_tau_s: float = 3600.0,
+        al_tau_s: float = 10800.0,  # 3h: T5 8/12 -> 6/12 (measured, not learned)
         scripts_dir: Optional[os.PathLike[str] | str] = None,
     ) -> None:
         adapter = Path(adapter_path)

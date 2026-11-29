@@ -71,6 +71,7 @@ def main() -> int:
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--samples", type=int, default=6)
+    p.add_argument("--tau", type=float, default=10800.0, help="al_step decay time constant (s)")
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
         "--out", default=str(REPO / "data" / "intelligence_reports" / "qwen_rmt_contract.json")
@@ -80,7 +81,7 @@ def main() -> int:
     began = time.time()
     import random
 
-    core = QwenRMTStep(args.adapter, args.base, device=args.device)
+    core = QwenRMTStep(args.adapter, args.base, device=args.device, al_tau_s=args.tau)
     rng = random.Random(20261130)
 
     # R1: one weights hash, shared by both entry points.
@@ -140,6 +141,7 @@ def main() -> int:
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "adapter": args.adapter,
+        "al_tau_s": args.tau,
         "samples": args.samples,
         "R1_shared_weights_hash": r1,
         "R3_state_refusals": refusals,

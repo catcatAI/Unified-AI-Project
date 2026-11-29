@@ -158,3 +158,27 @@ v1 在「表面变化、關係句式相同」的 gate 其實是 30/30——上�
   並設為現行；v1 保留為 `adapter_fact.pt`、代號版保留為 `adapter.pt`。
 - 獨立重測指令：`python scripts/verify_qwen_rmt_fact_adapter.py --heldout`。
 - 仍是小集合、有限關係族；不是通用記憶，核心分未重測。
+
+## 9. 合約介面與 T4/T5（2026-11-29）— 停止刷合成分數
+
+方向檢查：前述 fact gate
+26→30→28 是在同一合成任務上加分數，邊際效益遞減；需求錨點是
+`AI_AL_SINGLE_CORE_CONTRACT` R1–R5。把 v2 adapter 包成合約
+`CoreStep`（`QwenRMTStep`），補上之前缺的兩個 step 與 R4 的 T4/T5：
+
+| 合約                    | 實作                                               | 量測                                                      |
+| ----------------------- | -------------------------------------------------- | --------------------------------------------------------- |
+| R1 一份權重 + 兩個 step | `ai_step`/`al_step` 共用 `weights_hash`            | `R1_shared_weights_hash=true`                             |
+| R3 單一寫入者 + 拒絕    | `CoreState.save/load` 原子寫入；kind/hash 不符拒絕 | `R3_state_refusals=[CoreStateInvalid, CoreStateInvalid]`  |
+| R4 T4 restart           | 存→載→同輸入                                       | 答「巴黎巴黎」（有內容但重複）；hash 不符時 load 拒絕     |
+| R4 T5 cycle-switch      | `al_step(dt)` vs 不跑                              | 零時間 bitwise identity ✅；dt=7200s：不跑 8/12 → 跑 6/12 |
+
+`al_step` 是**設計的**記憶衰減（向初始 anchors 收斂，`exp(-dt/tau)`），
+**不是學到的**。tau 用過 3600/7200/10800/14400/21600/86400 實測：
+
+- τ=3600/7200 → 記憶全洗掉（0/12），過度；
+- τ≥14400 → 几乎不衰減（9–11/12），沒梯度；
+- **τ=10800（3h）→ 8/12→6/12**，有梯度但不過度，設為預設。
+
+指令：`python scripts/probe_qwen_rmt_contract.py --samples 12`。限制：T4 答案有重複、T5 梯度 2/12 在小樣本波動範圍；al_step 非學得；尚未接聊天路徑、核心分未重測。 Heart: 不再在合成 fact
+gate 上刷分。
