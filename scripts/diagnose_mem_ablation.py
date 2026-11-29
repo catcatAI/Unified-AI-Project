@@ -78,19 +78,19 @@ def main() -> int:
                 state = attached.tensors["h"]
             gen = list(ids)
             s = state
+            first_token = None
             with torch.no_grad():
-                # first token
-                t = torch.tensor([gen], dtype=torch.long, device=core.device)
-                logits, s = core._model(t[:, :-1], s)
-                if int(logits[0, -1].argmax()) == core.eos_id:
-                    first_eos += 1
-                for _ in range(args.max_gen):
+                for i in range(args.max_gen):
                     t = torch.tensor([gen], dtype=torch.long, device=core.device)
                     logits, s = core._model(t[:, :-1], s)
                     nxt = int(logits[0, -1].argmax())
+                    if i == 0:
+                        first_token = nxt
                     gen.append(nxt)
                     if nxt == core.eos_id:
                         break
+            if first_token == core.eos_id:
+                first_eos += 1
             answers.append(core.decode(gen[len(ids) :]).strip())
         report[mode] = {
             "n": len(items),
