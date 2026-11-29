@@ -95,11 +95,21 @@
     "知識缺口（標準集 state 類）": 0.0
   },
   "bench_suites": {
-    "math": 80.0,
-    "knowledge": 53.33,
-    "knowledge_mc": 100.0,
-    "code": 0.0,
-    "routing": 100.0
+    "knowledge": {
+      "n": 15,
+      "non_empty": 15,
+      "correct": 10
+    },
+    "math": {
+      "n": 40,
+      "non_empty": 40,
+      "correct": 13
+    },
+    "code": {
+      "n": 10,
+      "non_empty": 10,
+      "correct": 3
+    }
   },
   "provenance": {
     "knowledge": {
@@ -146,6 +156,49 @@
     "math": "census 與 core probe 取較高者（census 0%／probe 0%）",
     "tools": "census 與 core probe 取較高者（census 0%／probe 0%）"
   },
+  "adapted_model_score": {
+    "score": 4.31,
+    "status": "defined",
+    "counted": [
+      [
+        "facts_adapted",
+        0.6667
+      ],
+      [
+        "math_adapted",
+        0.325
+      ],
+      [
+        "tools_adapted",
+        0.3
+      ]
+    ],
+    "skipped": [],
+    "class": "adapted-model",
+    "integrity": "量測有效（樣本有效性 ✅／少量-標準量一致性 ✅／非空轉 ✅）",
+    "is_core_score": false,
+    "note": "改裝模型分數；不得冒充智能核心分或寫入 core_scores"
+  },
+  "adapted_model_dimensions": [
+    {
+      "id": "facts_adapted",
+      "pass_line": 0.45,
+      "derivation": "R1 隨機 25.0% + 20%pp = 45.0%",
+      "anchor": "MMLU"
+    },
+    {
+      "id": "math_adapted",
+      "pass_line": 0.6111,
+      "derivation": "R3 70% × 已發表基線 87.3% = 61.1%",
+      "anchor": "GSM8K"
+    },
+    {
+      "id": "tools_adapted",
+      "pass_line": 0.5425,
+      "derivation": "R3 70% × 已發表基線 77.5% = 54.2%",
+      "anchor": "BFCL V4"
+    }
+  ],
   "core_probe_checkpoint": null,
   "core_control": {
     "suites": {

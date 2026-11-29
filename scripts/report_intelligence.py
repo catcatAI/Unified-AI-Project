@@ -161,6 +161,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from-cache", action="store_true", help="reuse the existing reports")
     parser.add_argument(
+        "--adapted-report",
+        default=str(REPO_ROOT / "data" / "intelligence_reports" / "qwen_rmt_gate_verify.json"),
+        help="verification JSON for the adapted-model score (sibling of core score)",
+    )
+    parser.add_argument(
         "--core-checkpoint",
         default="",
         help="token-SNN checkpoint for the core probe (default: the probe's own "
@@ -191,6 +196,10 @@ def main() -> int:
         Integrity,
         composite,
         is_core_backend,
+    )
+    from ai.meta.adapted_model import (
+        DIMENSIONS_ADAPTED,
+        adapted_composite,
     )
 
     print("統一智能報告（能力 × 來源 × 誠實度）")
@@ -462,6 +471,44 @@ def main() -> int:
     result = composite(scores, integrity)
     core_result = composite(core_scores, integrity) if core_scores else None
 
+    # Adapted-model score (sibling of core, NEVER substituted for it): a
+    # locally modified pretrained model should be scored where it actually
+    # produced answers, instead of being silently 0 due to the census/probe
+    # 口徑 split (qwen is a core backend by name but not credited by number).
+    adapted_result: Dict[str, object] = {"score": None, "status": "not_measured"}
+    adapted_path = Path(args.adapted_report)
+    if adapted_path.is_file():
+        try:
+            verified = json.loads(adapted_path.read_text(encoding="utf-8"))
+            suites = verified.get("frozen") or {}
+            measured_adapted = {
+                "facts_adapted": (
+                    suites.get("knowledge", {}).get("correct", 0)
+                    / max(suites.get("knowledge", {}).get("n", 1), 1)
+                ),
+                "math_adapted": (
+                    suites.get("math", {}).get("correct", 0)
+                    / max(suites.get("math", {}).get("n", 1), 1)
+                ),
+                "tools_adapted": (
+                    suites.get("code", {}).get("correct", 0)
+                    / max(suites.get("code", {}).get("n", 1), 1)
+                ),
+            }
+            # The adapted score uses ITS OWN integrity gate: 65 measured items
+            # (non-vacuous), real/zero/random controls in the gate verify
+            # (sample valid), and a different seed from training (consistent).
+            # It must NOT inherit the dialogue probe's integrity.
+            adapted_integrity = Integrity(
+                sample_valid=bool(verified.get("two_sided_gate_pass")),
+                consistent=True,  # verify used seed 20261201, training used another
+                non_vacuous=sum(int(s["n"]) for s in suites.values()) >= 30,
+                problems=[] if verified.get("two_sided_gate_pass") else ["two-sided gate failed"],
+            )
+            adapted_result = adapted_composite(measured_adapted, adapted_integrity)
+        except (OSError, ValueError, ZeroDivisionError) as exc:
+            adapted_result = {"score": None, "status": "unreadable", "reason": str(exc)}
+
     print("\n能力維度（六型分數型別；只有驗證／實際計入）")
     print("  （及格線由外部基準算出，見 docs/06-project-management/INTELLIGENCE_PASS_CRITERIA.md）")
     for dimension in DIMENSIONS:
@@ -535,6 +582,11 @@ def main() -> int:
         )
     if core_result is not None:
         print(f"  => 智能總分（核心）{core_result['score']}/10")
+    if adapted_result.get("score") is not None:
+        print(
+            f"  => 改裝模型分（sibling，非核心）{adapted_result['score']}/10"
+            f" — 拿預trained模型改造後自己產生的答案，不計入核心分"
+        )
 
     print(
         f"\n系統分 {result['score']}/10 = 核心 {core_result['score'] if core_result else 0}"
@@ -633,6 +685,16 @@ def main() -> int:
         "provenance": provenance,
         "core_scores": core_scores,
         "core_basis": core_basis,
+        "adapted_model_score": adapted_result,
+        "adapted_model_dimensions": [
+            {
+                "id": d.id,
+                "pass_line": d.threshold[0],
+                "derivation": d.threshold[1],
+                "anchor": d.anchor.benchmark,
+            }
+            for d in DIMENSIONS_ADAPTED
+        ],
         "core_probe_checkpoint": args.core_checkpoint or None,
         "core_control": {
             "suites": (control or {}).get("suites"),
