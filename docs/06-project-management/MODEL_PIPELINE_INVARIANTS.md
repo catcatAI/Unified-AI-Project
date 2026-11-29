@@ -231,3 +231,23 @@ logits 自己產生，表面上看可以計入。但 `report_intelligence.py`
    `CROSS_ARCH_STATE_CONTAINER_PLAN_2026-11-29.md`；P0（把一般題修好）是 P1–P4 的前置，不是可選。
 
 **因此**：28/30 仍是正确的合成 fact 泛化結果，但**不能再被當成「模型已可用」的證據**；它只證明 state 能記小集合 fact。核心分未改，仍是 0.00。
+
+## 12. Read gate 獨立驗證通過（2026-11-29）
+
+2,000 步訓練（in-memory）與**獨立驗證**（不同種子 `20261201`、讀已存12.68MB
+adapter、gate ON）兩面都過：
+
+| 量                | v2（舊） | gate 訓練          | gate 獨立驗證                            |
+| ----------------- | -------- | ------------------ | ---------------------------------------- |
+| fact 留出關係句式 | 28/30    | 27/30              | **26/30**                                |
+| 正式題非空        | **0/65** | 15/15（knowledge） | **65/65**                                |
+| 正式題正確        | 0/65     | 10/15（knowledge） | **26/65**（knowledge 10/math 13/code 3） |
+
+跑前登記的雙向門檻（fact ≥24 且非空>0 且正確>0）全過。HF 現行改為
+`adapter_gate.pt`（SHA-256
+`38220408d61bccc88b28499586042289285089591e39aea97f46d9e37617aeb2`，下載 hash 比對一致）；v2/fact/代號版皆標 superseded。
+
+**誠實限制**：26/65 正確率仍低；這修的是「全空」，不是核心分。核心分仍
+**0.00/10**——`report_intelligence` 只認 benchmark
+details 的 backend+passed，獨立 adapter 沒接進去，且改它屬人為量測定義決定。是否計入待裁決，見
+`CORE_SCORE_DECISION.md`。

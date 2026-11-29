@@ -68,13 +68,14 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 ### 檔案清單
 
-| 檔案                                                               | 說明                                                                              |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| **`adapter_fact_v2.pt`**（現行）                                   | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48` |
-| `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                     |
-| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                          |
-| `README.md`                                                        | model card：載入配方、實測 gate、限制                                             |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                            |
+| 檔案                                                               | 說明                                                                                            |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| **`adapter_gate.pt`**（現行）                                      | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2` |
+| `adapter_fact_v2.pt`（superseded）                                 | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48`               |
+| `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                                   |
+| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                                        |
+| `README.md`                                                        | model card：載入配方、實測 gate、限制                                                           |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                                          |
 
 ### 載入配方（必須照做，否則 state 失效）
 
