@@ -184,3 +184,28 @@ state 能被不同格式的 reader 讀出相同內容」——功能連續性的
 
 注意：這不是自然語言問答，也不是「新模型理解舊經驗」；是容器→native
 →可訓練 reader 的讀出路徑是否通。核心分/改裝分不變。
+
+### 11.1 trained reader 結果（最小版 PASS，但邊界明確）
+
+`cross_model_reader.json`（400 步、held-out seed 20261212）：
+
+| 格式            | 正確      | gap |
+| --------------- | --------- | --- |
+| A（gru/hash a） | **30/30** | 0   |
+| B（ssm/hash b） | **30/30** | 0   |
+
+跑前門檻（A≥24、B≥24、gap≤3）全過。
+
+**這是功能連續性的最小證明**：同一份 canonical
+state 序列化成兩個不同 native 格式，trained
+reader 都能讀出相同職務 value。但必須誠實標：
+
+- 任務是 4 key × 4 value 的**序列化讀出**，不是自然語言問答
+- 不是「新模型理解了舊個體的經驗」，是容器格式 + 可訓練讀出路徑通
+- 1.3 秒完成，說明任務簡單，不應外推成通用能力
+
+登錄簿 `cross-model-behavior-continuity`
+的 current 已更新為「最小版過、完整版（自然語言職務題）未做」，done_when 改為
+`probe_duty_day --samples 12：換模型後 B_state.correct ≥24/36 且差距 ≤6/36`，任務保持開放，不冒充已完成。
+
+分數不變：core 0.00 / adapted 4.94 / system 6.41。

@@ -42,10 +42,10 @@
       "id": "cross-model-behavior-continuity",
       "title": "跨模型行為連續性未驗證",
       "principal": "SSCE 狀態遷移（實驗 B）",
-      "current": "序列化可攜已證（不同 native 格式解回同一組 item、34 測試過）；但『換引擎後職務/experience 仍影響判斷』的行為面完全未做。",
-      "evidence": "data/intelligence_reports/cross_model_baseline.json",
+      "current": "最小版 trained reader (cross_model_reader.json): A=30/30, B=30/30, gap=0, gate PASS — 但這是 4key×4value 序列化讀出；自然語言職務題的完整行為面仍未做。",
+      "evidence": "data/intelligence_reports/cross_model_reader.json",
       "why_open": "跨模型 attach 被 R3 設計性拒絕；u-state→native 序列化只證明資料不遺失，不是新模型理解了舊個體。",
-      "done_when": "python scripts/probe_cross_model_behavior.py --samples 30：兩臂在同一職務題正確率差異 <= 3/30 且都 >= 24/30",
+      "done_when": "python scripts/probe_duty_day.py --samples 12：換模型後 B_state.correct >= 24/36 且與原模型差距 <= 6/36（自然語言職務題，非序列化讀出）",
       "priority": "main"
     },
     {

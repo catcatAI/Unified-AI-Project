@@ -75,6 +75,7 @@ CRITICAL = (
     "data/intelligence_reports/lrt_v2_accumulation.json",
     "data/intelligence_reports/cross_model_baseline.json",
     "data/intelligence_reports/cross_model_behavior.json",
+    "data/intelligence_reports/cross_model_reader.json",
 )
 
 PRODUCERS = {
