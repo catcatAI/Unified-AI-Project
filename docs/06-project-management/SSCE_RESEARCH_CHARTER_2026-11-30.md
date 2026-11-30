@@ -10,6 +10,20 @@
 
 # SSCE 研究章程：數據生命的工程主線（2026-11-30）
 
+## 一句話現況（新讀者讀這裡就好，不必讀全文或 DUTY_LIFE_PLAN）
+
+- **目標 vs 現狀**：數據生命是目標；SSCE 是工程主線。state 必要性已證明（同 LoRA 關 state
+  → 0/36），但多事件回想只有 9-25%、七日未跑。
+- **分數**：core 0.00 / adapted 4.94 / system 6.41（定義見
+  `INTELLIGENCE_ASSESSMENT.md` §0a）。改裝分不是核心分。
+- **7 條未完成任務的當前數字、證據、可重跑判定命令**：一律看
+  `scripts/open_research_tasks.json`（由 `check_open_research_tasks.py` +
+  `check_fact_gates.py`
+  守門，禁止「之後／視情況」）。本文以下章節是歷史推導過程，不是現況來源。
+- **最新撤回**：§29-31 的「representation 重疊」根因已撤回——
+  `slot_separability.json` 量到 write 增量 cosine
+  -0.257（已分開），0.77 是累積漂移不是重疊。R4 低的真正原因仍未定位（排除容量/覆蓋/ 重疊/training 量，指向讀取端）。
+
 > 來源：使用者引用 GPT 兩輪分析。核心校正：**數據生命（Data
 > Life）從專案一開始就是目標，不是後期產物**；RMT／LRT／SNN／Dictionary／Canonical
 > State都只是沿主線尋找實現方式的候選技術。本文把主從關係寫對，並定下一個里程碑。

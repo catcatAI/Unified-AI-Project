@@ -673,3 +673,28 @@ Optimization 了錯誤目標。更深的含義：**累加式 write 天然把 sta
 下一步若繼續，须改的是 write
 addressing（寫入定址），不是再去相關增量。但這是新的機制方向，需人為決定，不默默開。分數不變：core
 0.00 / adapted 4.94 / system 6.41。
+
+## 32. 撤回 §29-31 的「representation 重疊」根因（freebuff 查證）
+
+freebuff 指出 `probe_slot_utilization`
+存的是**整體 state**（`state[0]`），叫它 "cross-fact slot
+cosine" 是誤名——遞推 state 天然相似，0.77 量的是累積漂移，不是重疊。我查證屬實，重寫量測
+`probe_slot_separability.json` （30 題、同種子 20261214）：
+
+| 量                     | 值         | 正確解讀                              |
+| ---------------------- | ---------- | ------------------------------------- |
+| absolute_state_cosine  | 0.9533     | 累積漂移，天然高，**不是重疊證據**    |
+| write_increment_cosine | **-0.257** | 不同 write 增量**已負相關（已分開）** |
+| per_slot_norm_cv       | 0.117      | slot 使用均勻                         |
+
+→
+**§29 的「representation 重疊」根因結論撤回**。write 增量其實已經正交，去相關訓練（§30-31，optimization 增量）注定無效——因為增量本來就夠分開。
+
+**R4 低的真正原因仍未定位**，但现在可以排除：不是容量（util
+1.0）、不是 write 覆蓋（cos 累加）、不是 write 重疊（增量 -0.257）、不是 training 量（加了反降）。剩下最可能：**讀取端無法從 state 選出對應 fact**——與pantry
+§80-84 的 `H1-read-ignores-query` / `C3-query-missing`
+同類；以及 freebuff 指出的架構限制：共享 `mem_write` 無 per-slot 尋址槓桿。
+
+這又是同一類錯誤（E1 只量 prompt token、LRT
+probe 沒帶 latent、A 組被 write-memory 污染、這次把漂移當重疊）——**先修量測，再談根因**。分數不變：core
+0.00 / adapted 4.94 / system 6.41。
