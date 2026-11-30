@@ -59,6 +59,12 @@ def main() -> int:
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--reuses", type=int, nargs="+", default=[1, 10, 50, 100])
+    p.add_argument(
+        "--max-gen",
+        type=int,
+        default=128,
+        help="Qwen needs room to finish </think> before answering",
+    )
     p.add_argument("--samples", type=int, default=8, help="fields to query per run")
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
@@ -86,7 +92,7 @@ def main() -> int:
         g = list(ids)
         t0 = time.perf_counter()
         with torch.no_grad(), peft.disable_adapter():
-            for _ in range(24):
+            for _ in range(args.max_gen):
                 logits = peft(input_ids=torch.tensor([g], device=rmt.device)).logits
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
@@ -100,7 +106,7 @@ def main() -> int:
         g = list(ids)
         t0 = time.perf_counter()
         with torch.no_grad():
-            for _ in range(24):
+            for _ in range(args.max_gen):
                 logits, _ = rmt(torch.tensor([g], device=rmt.device), state)
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
