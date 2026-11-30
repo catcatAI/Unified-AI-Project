@@ -12,8 +12,8 @@
       "id": "multi-fact-coexistence-r4",
       "title": "多筆共存 R4 未達門檻",
       "principal": "SSCE 狀態演化",
-      "current": "甜蜜點 f3_packed R4=6/30；iter1=7/30；戰略最好 f5_packed=8/30。門檻 12/30。",
-      "evidence": "data/intelligence_reports/sweet_spot_sweep.json",
+      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。",
+      "evidence": "data/intelligence_reports/bm25_mirror.json",
       "why_open": "state 更新幅度平均（cos 0.90 累加式），32 slot 沒學會對應不同 fact；LRT 最小版也沒解決（R4 5/30）。",
       "done_when": "python scripts/probe_state_accumulation.py --adapter <candidate> --samples 30 的 R4 >= 12/30 且 R1 >= 24/30 且集合外答案 <= 3/30",
       "priority": "main"

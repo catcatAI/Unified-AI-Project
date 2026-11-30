@@ -84,6 +84,7 @@ CRITICAL = (
     "data/intelligence_reports/diverse_write_accum.json",
     "data/intelligence_reports/slot_separability.json",
     "data/intelligence_reports/oracle_addressing.json",
+    "data/intelligence_reports/bm25_mirror.json",
 )
 
 PRODUCERS = {
