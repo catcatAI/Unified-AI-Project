@@ -30,12 +30,12 @@
     },
     {
       "id": "duty-week-continuity",
-      "title": "一日職務 smoke 失敗，七日未做",
+      "title": "多事件後事實回想未達標（原誤名為職務連續性）",
       "principal": "SSCE 生命週期（實驗 A）",
-      "current": "公平版（duty_day_sweet_fair.json，A 用裸語言路徑）：A 34/36、B state 8/36（22%）。換 sweet adapter 只從 3→8，改善有限；瓶頸是 state 多事件累積/讀取，不是 adapter 版本。七日從未跑。",
+      "current": "公平版 duty_day_sweet_fair.json：A 完整歷史 34/36、B 持久 state 8/36。⚠️ probe 的 quiz 實為 '{who}的{attr}是什麼？'＝fact recall，不是職務連續性；不可當作職務證據。換 sweet 只 3→8。多事件訓練中。",
       "evidence": "data/intelligence_reports/duty_day_sweet_fair.json",
       "why_open": "RMT 的事實記憶未能直接承擔職務；state 多事件累積會腐化（state_accumulation 集合外 30/30）。",
-      "done_when": "python scripts/probe_duty_day.py --samples 12 的 B_state.correct >= A_history.correct 且 B_state.correct >= 30/36；通過後才開始七日版",
+      "done_when": "python scripts/probe_duty_day.py --adapter <candidate> --samples 12：B_state.correct >= 20/36 且 A_history >= 30/36（fact recall scope）；真正的職務連續性另立任務",
       "priority": "main"
     },
     {

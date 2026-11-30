@@ -554,3 +554,15 @@ adapter 只把 B 從 3 提升到 8，持久 state 在職務場景仍遠輸完整
 R2/R4 腐化同一根因）。
 
 七日測試維持不跑（一日都沒過）。登錄簿 current 已更新。
+
+## 26. probe 名稱與實測偏差修正（2026-11-30）
+
+查證 `probe_duty_day.py::make_day` 的 quiz：`{who}的{attr}是什麼？` —是 **fact
+recall**，不是職務連續性。檔名/探針名「duty_day」容易讓人誤以為測了「Angela 維持職務」，其實只測了「多事件（含更正/idle）後的事實回想」。已在 probe
+docstring、登錄簿 title/current/done_when 明確標註：
+
+- 不可把 8/36 或任何 duty_day 數字當成職務連續性證據
+- 真正的職務連續性（身份/承諾/權限/無指令活動）是另一個未做任務
+- 接下來的 `train_multievent_state` 針對的是 fact recall 根因，如實命名
+
+這是「量測與名稱不符」的又一例（同 E1 假陽性/E2 假綠燈/LRT probe bug）。

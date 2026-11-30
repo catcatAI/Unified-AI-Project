@@ -44,7 +44,14 @@ from train_qwen_rmt_fact import ATTRS, entity  # noqa: E402
 
 
 def make_day(rng: random.Random):
-    """6 events: 3 facts, a correction, an idle gap, a continuation."""
+    """6 events: 3 facts, a correction, an idle gap, a continuation.
+
+    HONEST NOTE (2026-11-30): despite the file/probe name "duty_day", the quiz
+    below asks "{who}的{attr}是什麼？" -- FACT RECALL, not duty continuity.
+    What this measures is multi-event (incl. correction/idle) fact retention,
+    NOT whether an individual maintains a duty. Do not cite this as evidence
+    of duty/role continuity. A real duty probe must ask duty/commitment items.
+    """
     who = [entity(rng) for _ in range(3)]
     events = []
     answers = {}
