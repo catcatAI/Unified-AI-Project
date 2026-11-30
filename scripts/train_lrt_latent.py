@@ -134,7 +134,10 @@ def main() -> int:
         opt.zero_grad()
         total = 0.0
         for _ in range(args.batch):
-            session = multi_fact_session(rng, args.facts_per_session, packed=True)
+            # MUST be separate turns: each teaching turn injects the carried
+            # latent, so the state actually accumulates across writes. A packed
+            # single turn cannot teach cross-turn recurrence (GPT 2026-11-30).
+            session = multi_fact_session(rng, args.facts_per_session, packed=False)
             # Teaching turns produce a latent; question turns read via latent.
             latent = None
             for turn_idx, (user, assistant) in enumerate(session[:6]):
@@ -150,12 +153,19 @@ def main() -> int:
                     # hidden still carries a graph to the input embeddings, so
                     # latent_proj(latent) has a grad_fn -- keep it, no .detach().
                     emb = base.get_input_embeddings()(x)
+                    # Inject the CARRIED latent (not None after the first write)
+                    # so this teaching turn continues the recurrence.
+                    if latent is not None:
+                        emb[:, 0, :] = emb[:, 0, :] + model.latent_proj(latent).unsqueeze(0)
                     out = base(inputs_embeds=emb, output_hidden_states=True, use_cache=False)
                     # Route the hidden through the TRAINABLE mem_write so the
                     # recurrence has a gradient path (frozen base alone has no
                     # grad_fn). latent_proj then learns a LRT-style latent.
                     latent = model.mem_write(out.hidden_states[-1][0, -1, :])
-                    logits, state = model(x, latent=latent)
+                    # The emb ALREADY has the carried latent injected; compute
+                    # logits from it directly (calling model(x, latent=...) here
+                    # would inject a SECOND time).
+                    logits = base.lm_head(out.hidden_states[-1])
                 else:
                     logits, state = model(x, latent=latent)
                 begin = len(ids) - 1

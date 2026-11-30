@@ -146,3 +146,26 @@ keys 含 latent_proj）。
 所以「直到計畫完成，或遇上沒法參考也沒法跳過或繞過的」——到此遇到後者：跨架構遷移沒参考、R4 上限是甜蜜點給的誠實邊界。仍可人為決定是否投入更大規模（非文獻可指點的純資源賭注），但不默默做。
 
 分數不變：core 0.00 / adapted 4.94 / system 6.41。
+
+## 9. GPT 抓到 LRT probe/training 的核心 bug — 舊結果作廢
+
+GPT 查 code 發現 `probe_lrt_accumulation.py::teach(latent, ...)` 接受 `latent`
+但**沒用**，每次從當前輸入重算 hidden →
+R4 的「4 筆累積」其實只反映最後一筆。我查證：**完全正確**，而且
+`train_lrt_latent.py` 的 teaching
+path 也一樣——訓練本身就沒教到跨回合 recurrence，只教了單回合 hidden→state。
+
+所以 §7.2 的「LRT 失敗（R1 8/30、R4 10/30、fact
+8/30）」**作廢**：不是 LRT 方向失敗，是 probe 和 training 根本沒实现 LRT 的跨回合累積。我把舊檔備份為
+`*_v1_void.py`，保留作廢痕跡。
+
+修正（v2）：
+
+- probe teach 把 carried latent 注入第一個 token embedding；
+- training 改用 `packed=False`（每筆一個 teaching turn，latent 逐筆傳遞）；
+- teaching
+  path 注入前一個 latent，且不再重複呼叫 model.forward（避免雙重注入）；
+- smoke loss 66（比舊 49 高，因為真的在學跨回合，更難），收斂待觀察。
+
+重訓 300 步在跑，完成後用修正 probe 量，門檻不改 R4≥12/R1≥24/fact≥24。
+**這是「外部 review 抓到我自己沒看出的 bug」的實例**——避免走錯沒發現。

@@ -68,9 +68,14 @@ def main() -> int:
     attrs = list(ATTRS)
 
     def teach(latent, user, assistant):
+        # FIX (GPT 2026-11-30): the carried latent MUST be injected into this
+        # teaching turn, otherwise every write is computed from scratch and
+        # R4 only reflects the LAST fact -- not accumulated state.
         ids = [sid] + enc(user) + [eid] + enc(assistant) + [eid]
         x = torch.tensor([ids[:-1]], device=model.device)
         emb = peft.get_input_embeddings()(x)
+        if latent is not None:
+            emb[:, 0, :] = emb[:, 0, :] + model.latent_proj(latent).unsqueeze(0)
         with torch.no_grad():
             out = peft(inputs_embeds=emb, output_hidden_states=True, use_cache=False)
             h = model.mem_write(out.hidden_states[-1][0, -1, :])
