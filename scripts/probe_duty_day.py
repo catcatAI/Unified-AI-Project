@@ -136,8 +136,21 @@ def main() -> int:
                     break
         return tok.decode(g[len(ids) :], skip_special_tokens=True).strip()
 
-    hits = {"A_history": 0, "B_state": 0}
-    costs = {"A_history": [], "B_state": []}
+    def answer_state_off(ids: list) -> str:
+        """Fair control (GPT 2026-11-30): SAME adapter / LoRA / write-memory,
+        ONLY the read-memory zeroed. So A2 vs B differ solely in state read."""
+        g = list(ids)
+        with torch.no_grad():
+            for _ in range(args.max_gen):
+                logits, _ = rmt(torch.tensor([g], device=rmt.device), None, state_off=True)
+                nxt = int(logits[0, -1].argmax())
+                g.append(nxt)
+                if nxt == eos:
+                    break
+        return tok.decode(g[len(ids) :], skip_special_tokens=True).strip()
+
+    hits = {"A_history": 0, "A2_same_lora_state_off": 0, "B_state": 0}
+    costs = {"A_history": [], "A2_same_lora_state_off": [], "B_state": []}
     total_q = 0
     for _ in range(args.samples):
         events, quiz = make_day(rng)
@@ -165,6 +178,13 @@ def main() -> int:
             got_a = answer_plain(hist + q_ids)  # plain LM, no memory interference
             costs["A_history"].append((time.perf_counter() - t0, len(hist + q_ids)))
             hits["A_history"] += int(gold in got_a)
+            # A2: same LoRA/adapter, only state read zeroed (GPT fairness arm)
+            t0 = time.perf_counter()
+            got_a2 = answer_state_off(hist + q_ids)
+            costs["A2_same_lora_state_off"].append(
+                (time.perf_counter() - t0, len(hist + q_ids) + 2 * int(payload.get("memory", 32)))
+            )
+            hits["A2_same_lora_state_off"] += int(gold in got_a2)
             # B: carried state (write cost amortized over quiz questions)
             t0 = time.perf_counter()
             got_b = answer(q_ids, state)

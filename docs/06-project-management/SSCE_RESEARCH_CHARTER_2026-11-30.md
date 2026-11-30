@@ -209,3 +209,29 @@ reader 都能讀出相同職務 value。但必須誠實標：
 `probe_duty_day --samples 12：換模型後 B_state.correct ≥24/36 且差距 ≤6/36`，任務保持開放，不冒充已完成。
 
 分數不變：core 0.00 / adapted 4.94 / system 6.41。
+
+## 12. GPT 第三輪查證：三個「通過/失敗」的範圍修正（2026-11-30）
+
+GPT 直接讀 code，抓到三處我沒標清楚的範圍限制，查證屬實：
+
+### 12.1 cross_model_reader 30/30 不是真跨模型
+
+`train_cross_model_reader.py` 的 A/B 都用**同一個 UStateAdapter**、同 dim
+256，「gru/ssm」只是 NativeFormat 標籤，沒有真的載入 GRU/SSM 模型；讀取器是兩個線性投影 + 同一分類頭；universe 是固定 4key×4value，held-out 只換抽樣順序。→
+30/30 證明「小型讀取器能從 16 種已知組合辨識 value」，
+**不是**不同神經架構理解同一個人的狀態。登錄簿保持開放正確。
+
+### 12.2 state_adapter 是固定規格序列化
+
+`state_adapter.py`
+用 16 固定槽位；未知 key/value 直接略過；decode 需預先共享 universe；source 原始字串被轉成 "container"（只留旗標）。→ 是「按共同規格序列化」，不是任意狀態自由遷移的通用容器。列為已知限制。
+
+### 12.3 duty_day 公平性仍缺一臂（已修）
+
+原 A 用 `disable_adapter()`（關 LoRA）、B 用 RMT adapter
+→ 不是「只差 state」。修法：`GatedQwenRMT.forward(state_off=True)`
+把 read_mem 歸零、**其餘 LoRA/base/write-memory 完全相同**；probe 新增 A2_same_lora_state_off 對照臂。這是唯一能回答「state 讀寫本身加了什麼」的公平比較。重跑在排程中。
+
+### 12.4 研究紀律（GPT 認可）
+
+跨模型讀取 30/30 通過後沒有宣稱跨模型個體連續性成功，仍把自然語言職務列未完成——這個「成功範圍 vs 未解決問題分開記錄」的做法被認為是好的。

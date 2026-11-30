@@ -49,7 +49,16 @@ class GatedQwenRMT(QwenRMT):
         d = base.config.hidden_size
         self.mem_gate = nn.Linear(d, 1, bias=True)  # sigmoid scalar per sample
 
-    def forward(self, ids: torch.Tensor, state: torch.Tensor | None = None, gate_on: bool = True):
+    def forward(
+        self,
+        ids: torch.Tensor,
+        state: torch.Tensor | None = None,
+        gate_on: bool = True,
+        state_off: bool = False,
+    ):
+        """state_off=True zeroes ONLY the read memory: identical LoRA/base/
+        write-memory path otherwise. Fair control for 'what does state add?'
+        (GPT 2026-11-30: A must differ from B only in state read/write)."""
         emb = self.base.get_input_embeddings()(ids)
         b, n = ids.shape
         read_mem = self.mem.unsqueeze(0).expand(b, -1, -1) if state is None else state
@@ -57,6 +66,8 @@ class GatedQwenRMT(QwenRMT):
         if gate_on:
             g = torch.sigmoid(self.mem_gate(emb[:, 0, :])).unsqueeze(-1)  # [b,1,1]
             read_mem = g * read_mem
+        if state_off:
+            read_mem = torch.zeros_like(read_mem)
         inputs = torch.cat([read_mem, emb, write_mem], dim=1)
         out = self.base(inputs_embeds=inputs, output_hidden_states=True, use_cache=False)
         hs = out.hidden_states[-1]
