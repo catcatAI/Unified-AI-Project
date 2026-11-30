@@ -76,3 +76,24 @@ hash 檢查／正常 save 合約不變。連同既有 contract test 共 23 passe
 
 這是 opt-in 模組，不進全域聊天路徑；與 `QwenRMTStep`/`CoreState`
 可組合。核心分 0.00、改裝分 4.31 不變。
+
+## 7. 付諸實作：最小 LRT latent 訓練（2026-11-30）
+
+文獻 §2 說 LRT「不重訓 0/30 是需訓練不是不值得」。據此做最小版：
+
+- `train_lrt_latent.py`：在 sweet adapter 上加
+  `latent_proj: d→d`（1,048,576 可訓參數），其餘全凍結；用 packed multi-fact
+  session 訓練。
+- 關鍵實作細節（踩過的坑）：
+  1. frozen base 的 hidden 沒有 grad_fn →
+     latent_proj 拿不到梯度。解法：latent 走可訓的
+     `mem_write(hidden)`，保留計算圖。
+  2. latent 若不接進 logits，loss 到不了 latent_proj。解法：LRTGatedRMT.forward 把 projected
+     latent 加到第一個 token embedding（無額外 memory
+     token，序列=prompt 長度）。
+  3. loss 49→12（60 步），收斂正常。
+- `probe_lrt_accumulation.py`：同一 probe、種子 20261206，跑前門檻
+  **R4≥12（從 sweet 6）、R1≥24、fact≥24**。訓練 300 步在跑。
+
+若過，LRT 就同時拿到「省 token（無 memory
+token）」與「多筆共存」；若不過，如實記「LRT 最小版仍不足」，不無限調。核心分 0.00、改裝分 4.94 不變。
