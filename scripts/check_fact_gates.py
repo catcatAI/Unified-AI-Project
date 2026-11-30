@@ -598,6 +598,46 @@ def _open_research_tasks_facts():
     ]
 
 
+def _experiment_audit_facts():
+    """P0 實驗報告的量測有效性審計：每份都要有判定。"""
+    import subprocess
+
+    from core.facts import Fact
+
+    script = REPO / "scripts" / "check_experiment_audit.py"
+    if not script.is_file():
+        return [
+            Fact(
+                "audit.experiment_reports_wellformed",
+                1.0,
+                0.0,
+                "le",
+                "violations",
+                "experiment audit",
+                "audit script missing",
+                measured_at=MEASURED_AT,
+            )
+        ]
+    processes = subprocess.run(
+        [sys.executable, str(script)], cwd=str(REPO), capture_output=True, text=True
+    )
+    out = (processes.stdout or "") + (processes.stderr or "")
+    match = re.search(r"results_problems=(\d+)", out)
+    problems = int(match.group(1)) if match else (0 if processes.returncode == 0 else 1)
+    return [
+        Fact(
+            "audit.experiment_reports_wellformed",
+            float(problems),
+            0.0,
+            "le",
+            "violations",
+            "experiment audit",
+            f"P0 reports without verdict: {problems}",
+            measured_at=MEASURED_AT,
+        ),
+    ]
+
+
 def _data_lifecycle_facts():
     """關鍵產物有 manifest 條目且 hash 相符。
 
@@ -2566,6 +2606,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         + _matrix_annotation_facts()
         + _gates_facts()
         + _open_research_tasks_facts()
+        + _experiment_audit_facts()
         + _data_lifecycle_facts()
         + _intelligence_facts()
         + _paraphrase_facts()

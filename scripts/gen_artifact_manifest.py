@@ -87,6 +87,7 @@ CRITICAL = (
     "data/intelligence_reports/bm25_mirror.json",
     "data/intelligence_reports/personality_storage.json",
     "data/intelligence_reports/personality_storage_v2.json",
+    "data/intelligence_reports/personality_storage_v3.json",
 )
 
 PRODUCERS = {

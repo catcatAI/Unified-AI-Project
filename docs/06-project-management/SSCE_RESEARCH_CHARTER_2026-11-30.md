@@ -23,6 +23,9 @@
 - **最新撤回**：§29-31 的「representation 重疊」根因已撤回——
   `slot_separability.json` 量到 write 增量 cosine
   -0.257（已分開），0.77 是累積漂移不是重疊。R4 低的真正原因仍未定位（排除容量/覆蓋/ 重疊/training 量，指向讀取端）。
+- **審計完成（2026-12-01）**：P0 21 份報告量測有效性已逐份判定，見
+  `EXPERIMENT_AUDIT_RESULTS_2026-12-01.md`：2 份 VOID（duty_day_smoke、slot_utilization，已被取代且結論撤回），其餘有效。待裁決方向見
+  `PENDING_DECISIONS_2026-12-01.md`（D1-D5）。
 
 > 來源：使用者引用 GPT 兩輪分析。核心校正：**數據生命（Data
 > Life）從專案一開始就是目標，不是後期產物**；RMT／LRT／SNN／Dictionary／Canonical
@@ -350,3 +353,29 @@ scale 是根因）——都被單一异常主導，沒檢查對照臂。
 
 這是同一類錯誤的第四次（E1 token、A 組污染、LRT
 latent、0.77 漂移、這次對照臂截斷）——**先確認所有臂的量測都有效，再比較**。
+
+## 17. 人格測試 v3 定稿（2026-12-01）
+
+max_gen 128 + 去 think 前導（`personality_storage_v3.json`）：
+
+| 方案          | 正確    | 單次  |
+| ------------- | ------- | ----- |
+| A 完整 prompt | 4/8     | 31.5s |
+| B 摘要 RAG    | 4/8     | 49.1s |
+| C RMT state   | 0/8     | 4.0s  |
+| D dict        | **8/8** | 0s    |
+
+- 確認 v1/v2 的 A/B/C 低分有 max_gen=24 截斷缺陷（A 3→4、B 0→4）。
+- 但 C 在 128
+  token 下仍 0/8，trace 實際輸出「老師」「性格外向」→ 不是截斷，是 state 的 write
+  representation 真的不可解碼（混成別的內容）。
+- §15 的「state scale 是根因、該修 scale 正則化」撤回：norm
+  1507 是穩定尺度，不是可讀性的唯一因素；正確說法是 write
+  representation 不可解碼（與 §34 oracle 同一根因）。
+- §14「人格不適合 state」的**結論保留但理由改**：dict
+  8/8 有效（不走模型），人格該放 config；但模型臂只有 4/8，所以不能說「state 比 prompt 差很多」（C
+  0 vs A 4 有量測口徑差異：精確短答案不適合用生成判定）。
+
+**人格測試的有效結論只有一條**：固定少值、高頻精確查找的資料，dict 查找 8/8 零成本是正確歸屬；不必放進模型（state 或 prompt 都打折）。
+
+分數不變。接下來依用户要求開始全面審計（EXPERIMENT_AUDIT_PLAN）。
