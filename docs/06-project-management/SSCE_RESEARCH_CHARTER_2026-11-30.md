@@ -150,3 +150,22 @@ state-container，只 stdlib+numpy+core_state）：
 SSCE 主張的必要條件，但還不是充分條件。真正的「換引擎後續職務/行為連續」（實驗 B 的行為面）仍未做。
 
 分數不變：core 0.00 / adapted 4.94 / system 6.41。
+
+## 10. 實驗 B 行為面第一步（2026-11-30）
+
+`probe_cross_model_behavior.py`：同一 GRUCore、同一問題、兩個不同 u-state（不同職務/經驗）經不同 native 格式映射：
+
+| 量                              | 結果                |
+| ------------------------------- | ------------------- |
+| 輸出分布 cosine（state A vs B） | **0.982**（不同）   |
+| L2 距離                         | 0.1005              |
+| `output_changed_by_state`       | **true**            |
+| top token A / B                 | 11 / 11（**相同**） |
+| 容器 round trip A/B             | true / true         |
+
+**誠實解讀**：狀態確實進入了模型運算（分布被扰動）＝SSCE「狀態參與計算」的必要條件成立。但 top
+token 相同，代表還沒到「會答出差異」——這不是已訓練 reader 的答案，也不是「新模型理解了舊個體」。登錄簿 item
+`cross-model-behavior-continuity`
+的完成條件（兩臂 ≥24/30 且差距 ≤10pp）仍未達，需要訓練過的 reader。
+
+分數不變：core 0.00 / adapted 4.94 / system 6.41。
