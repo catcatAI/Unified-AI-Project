@@ -98,12 +98,12 @@
     "knowledge": {
       "n": 15,
       "non_empty": 15,
-      "correct": 10
+      "correct": 11
     },
     "math": {
       "n": 40,
       "non_empty": 40,
-      "correct": 13
+      "correct": 18
     },
     "code": {
       "n": 10,
@@ -157,16 +157,16 @@
     "tools": "census 與 core probe 取較高者（census 0%／probe 0%）"
   },
   "adapted_model_score": {
-    "score": 4.31,
+    "score": 4.94,
     "status": "defined",
     "counted": [
       [
         "facts_adapted",
-        0.6667
+        0.7333
       ],
       [
         "math_adapted",
-        0.325
+        0.45
       ],
       [
         "tools_adapted",

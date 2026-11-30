@@ -162,7 +162,7 @@ def main() -> int:
     parser.add_argument("--from-cache", action="store_true", help="reuse the existing reports")
     parser.add_argument(
         "--adapted-report",
-        default=str(REPO_ROOT / "data" / "intelligence_reports" / "qwen_rmt_gate_verify.json"),
+        default=str(REPO_ROOT / "data" / "intelligence_reports" / "f3_packed_verify.json"),
         help="verification JSON for the adapted-model score (sibling of core score)",
     )
     parser.add_argument(
