@@ -97,3 +97,16 @@ hash 檢查／正常 save 合約不變。連同既有 contract test 共 23 passe
 
 若過，LRT 就同時拿到「省 token（無 memory
 token）」與「多筆共存」；若不過，如實記「LRT 最小版仍不足」，不無限調。核心分 0.00、改裝分 4.94 不變。
+
+### 7.1 LRT 訓練完成（待裁決）
+
+300 步完成：`trainable params 1048576`、loss
+49→12→10→4.5→12→4.6（有波動但整體下降）、checkpoint 每 100 步。adapter 119
+keys 含 `latent_proj.weight`，recipe 標
+`LRT latent projection trained on multi-fact sessions`。
+
+`probe_lrt_accumulation.py`（同種子 20261206）裁決在跑，門檻不改：R4
+≥12（sweet 現行 6）、R1 ≥24、fact ≥24。 **注意**：LRT
+adapter 結構不同（多 latent_proj），即使過了也不能直接替換 HF 現行
+`adapter_sweet.pt`
+的載入方式——需在新 card 明確標 LRTGatedRMT。核心分 0.00、改裝分 4.94 不變。
