@@ -541,6 +541,63 @@ def _matrix_facts():
     ]
 
 
+def _open_research_tasks_facts():
+    """後續任務登錄簿：沒做好的模型/能力必須有可機械驗證的完成條件。"""
+    import subprocess
+
+    from core.facts import Fact
+
+    script = REPO / "scripts" / "check_open_research_tasks.py"
+    if not script.is_file():
+        return [
+            Fact(
+                "gates.open_research_tasks_wellformed",
+                1.0,
+                0.0,
+                "le",
+                "violations",
+                "open research tasks registry",
+                "check script missing",
+                measured_at=MEASURED_AT,
+            )
+        ]
+    proc = subprocess.run(
+        [sys.executable, str(script)], cwd=str(REPO), capture_output=True, text=True
+    )
+    out = (proc.stdout or "") + (proc.stderr or "")
+    match = re.search(r"violations=(\d+)", out)
+    violations = int(match.group(1)) if match else (0 if proc.returncode == 0 else 1)
+    return [
+        Fact(
+            "gates.open_research_tasks_wellformed",
+            float(violations),
+            0.0,
+            "le",
+            "violations",
+            "open research tasks registry",
+            f"violations={violations}" + (f": {out.splitlines()[-1]}" if violations else ""),
+            measured_at=MEASURED_AT,
+        ),
+        Fact(
+            "gates.open_research_tasks_count",
+            float(
+                len(
+                    json.loads((REPO / "scripts" / "open_research_tasks.json").read_text()).get(
+                        "tasks", []
+                    )
+                )
+            ),
+            0.0,
+            "ge",
+            "open tasks",
+            "open research tasks registry",
+            "unfinished models/capabilities tracked with checkable done conditions",
+            must_pass=False,
+            measured_at=MEASURED_AT,
+        ),
+    ]
+
+
 def _data_lifecycle_facts():
     """關鍵產物有 manifest 條目且 hash 相符。
 
@@ -2508,6 +2565,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         + _config_hygiene_facts()
         + _matrix_annotation_facts()
         + _gates_facts()
+        + _open_research_tasks_facts()
         + _data_lifecycle_facts()
         + _intelligence_facts()
         + _paraphrase_facts()

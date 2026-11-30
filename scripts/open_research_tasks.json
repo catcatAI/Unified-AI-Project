@@ -1,0 +1,82 @@
+{
+  "schema": "open-research-tasks/1",
+  "purpose": "後續任務登錄簿：只收『目前沒做好、但可機械驗證何時算做好』的任務。每條必須有現況數字、失敗原因、可重跑的完成條件；模糊的『之後再說』不得入簿。",
+  "rules": [
+    "current 必須是実際量到的數字（含報告檔路徑），不得是形容詞",
+    "done_when 必須是可重跑的指令 + 明確門檻，不得含『視情況／之後／待定』",
+    "evidence 指向的報告檔必須存在，否則 check 會拒收",
+    "任務完成時：更新 current、從本簿移除，並在 CHANGELOG 記一筆"
+  ],
+  "tasks": [
+    {
+      "id": "multi-fact-coexistence-r4",
+      "title": "多筆共存 R4 未達門檻",
+      "principal": "SSCE 狀態演化",
+      "current": "甜蜜點 f3_packed R4=6/30；iter1=7/30；戰略最好 f5_packed=8/30。門檻 12/30。",
+      "evidence": "data/intelligence_reports/sweet_spot_sweep.json",
+      "why_open": "state 更新幅度平均（cos 0.90 累加式），32 slot 沒學會對應不同 fact；LRT 最小版也沒解決（R4 5/30）。",
+      "done_when": "python scripts/probe_state_accumulation.py --adapter <candidate> --samples 30 的 R4 >= 12/30 且 R1 >= 24/30 且集合外答案 <= 3/30",
+      "priority": "main"
+    },
+    {
+      "id": "lrt-latent-state",
+      "title": "LRT 最小版失敗",
+      "principal": "SSCE 狀態運算（省 token 路線）",
+      "current": "v2（修正 probe 後）R1=5/30、R4=5/30、fact=5/30；序列 11.5 token（省成本成立）。",
+      "evidence": "data/intelligence_reports/lrt_v2_accumulation.json",
+      "why_open": "1M latent_proj + 300 步 + 凍結 base 不足以學會跨回合 latent 累積；文獻用 pretrain-scale interleaved training。最小版失敗 ≠ 方向不可能。",
+      "done_when": "python scripts/probe_lrt_accumulation.py --adapter <candidate> --samples 30 的 R1>=24、R4>=12、fact>=24 同時成立，且 mean_question_seq_tokens < 30",
+      "priority": "candidate"
+    },
+    {
+      "id": "duty-week-continuity",
+      "title": "一日職務 smoke 失敗，七日未做",
+      "principal": "SSCE 生命週期（實驗 A）",
+      "current": "一日 12 天：A 完整歷史 13/36、B 持久 state 3/36（只有 A 的 23%）。七日從未跑。",
+      "evidence": "data/intelligence_reports/duty_day_smoke.json",
+      "why_open": "RMT 的事實記憶未能直接承擔職務；state 多事件累積會腐化（state_accumulation 集合外 30/30）。",
+      "done_when": "python scripts/probe_duty_day.py --samples 12 的 B_state.correct >= A_history.correct 且 B_state.correct >= 30/36；通過後才開始七日版",
+      "priority": "main"
+    },
+    {
+      "id": "cross-model-behavior-continuity",
+      "title": "跨模型行為連續性未驗證",
+      "principal": "SSCE 狀態遷移（實驗 B）",
+      "current": "序列化可攜已證（不同 native 格式解回同一組 item、34 測試過）；但『換引擎後職務/experience 仍影響判斷』的行為面完全未做。",
+      "evidence": "data/intelligence_reports/cross_model_baseline.json",
+      "why_open": "跨模型 attach 被 R3 設計性拒絕；u-state→native 序列化只證明資料不遺失，不是新模型理解了舊個體。",
+      "done_when": "python scripts/probe_cross_model_behavior.py --samples 30：兩臂在同一職務題正確率差異 <= 3/30 且都 >= 24/30",
+      "priority": "main"
+    },
+    {
+      "id": "core-score-still-zero",
+      "title": "核心分仍 0.00",
+      "principal": "智能定義（非 SSCE 主線）",
+      "current": "core 0.00/10；改裝模型分 4.94/10（sibling）。核心分只認 benchmark details 由核心產生的答案。",
+      "evidence": "docs/06-project-management/intelligence_report.json",
+      "why_open": "正式題 0/65 全空已修成 32/65（sweet adapter），但這些答案不走 census/probe 的 backend+passed path；改定義是人為決定。",
+      "done_when": "python scripts/report_intelligence.py --from-cache：core_score > 0，或 INTELLIGENCE 定義明确列入第三類 adapted-model 分數（二擇一，寫進 docs）",
+      "priority": "decision"
+    },
+    {
+      "id": "snn-native-learning",
+      "title": "SNN 原生學習未證明",
+      "principal": "SSCE 不同架構的內部活動",
+      "current": "probe_neural_learning 否證：教前 0%、教後 0%、刪文字後 0%；事實明碼在 dictionary.json。",
+      "evidence": "scripts/probe_neural_learning.py",
+      "why_open": "學習入口形成的是『陳述→罐頭回覆』配對，不是神經學習。沒有明確下一個假設，不做無目標 SNN 實驗。",
+      "done_when": "python scripts/probe_neural_learning.py：刪除來源文字後 probe 正確率 >= 0.6（≥18/30），且與 RMT 臂同題可比",
+      "priority": "candidate"
+    },
+    {
+      "id": "state-governance-u-state",
+      "title": "u-state 治理欄位尚未接進生態",
+      "principal": "SSCE 狀態演化",
+      "current": "UState 已定義 source/confidence/contradiction/superseded 且 34 測試過；但尚未接進 chat/taught_facts/duty probe 的實際路徑。",
+      "evidence": "tests/ai/test_ustate.py",
+      "why_open": "目前是獨立模組，沒有驗證『矛盾標記真的阻止錯誤被當事實用』的行為。",
+      "done_when": "python scripts/probe_ustate_conflict.py --samples 30：矛盾事实被標示不確定的比例 >= 24/30，supersede 後舊值輸出率 <= 3/30",
+      "priority": "main"
+    }
+  ]
+}
