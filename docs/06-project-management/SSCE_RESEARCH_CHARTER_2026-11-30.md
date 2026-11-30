@@ -88,3 +88,36 @@ Dictionary 应被視為**可替換、可比較的技術候選者**，不是 Ange
 
 Angela 的核心研究問題：**如何讓 AI 從「由模型提供能力的單次運算」，轉變為「具有持續狀態與自主生命週期的數據個體」。**
 SSCE 是把這個問題變成可驗證工程的主線；下一個里程碑是跨模型個體延續，不是分數。
+
+## 8. 實驗 B 第一步：baseline + Canonical state 落地（2026-11-30）
+
+### 8.1 baseline（`cross_model_baseline.json`）— 如實量到障礙
+
+| 測試                                        | 結果                                                      |
+| ------------------------------------------- | --------------------------------------------------------- |
+| 跨模型 attach（gru core 接 qwen_rmt state） | **REFUSED**：`state is 'qwen_rmt' but this core is 'gru'` |
+| 同 kind 但錯 weights_hash                   | REFUSED                                                   |
+| 同模型 native→export→attach round trip      | OK                                                        |
+
+**這是設計性拒絕（R3 正確行為），不是 bug**——正因如此才需要 Canonical/u-state →
+Native 的映射層，不能直接搬 state。
+
+### 8.2 u-state 落地（`ai/core/ustate.py`）
+
+SSCE 的 Canonical State 最小資料模型，與模型無關（只 stdlib + json，不 import
+ai.* 模型/記憶/知識層，分層 gate ALL PASS）：
+
+- `UItem`：key/value/source/confidence/user_confirmed/model_inferred/
+  contradiction/superseded/scope/actionability/timestamps/revision
+- `UState`：identity / duties / commitments / recall 四個 bucket
+- `supersede()`：新值覆蓋舊值但保留舊項供稽核（%)</+ `contradict()` 標矛盾
+- `recoverable_items()`：只回傳有 provenance 且信心>0 的項（可被新引擎映射）
+- save/load 原子寫入
+
+測試 6 條 + rollback 8 + core_state 15 = **29 passed**。
+
+### 8.3 下一步（仍未做）
+
+u-state → Native 的實際映射（把 `recoverable_items()`
+轉成某模型的 state）與功能連續性量測——才是實驗 B 的核心，不是只定義資料結構。分數不變：core
+0.00 / adapted 4.94 / system 6.41。
