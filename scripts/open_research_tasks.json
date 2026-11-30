@@ -77,6 +77,16 @@
       "why_open": "目前是獨立模組，沒有驗證『矛盾標記真的阻止錯誤被當事實用』的行為。",
       "done_when": "python scripts/probe_ustate_conflict.py --samples 30：矛盾事实被標示不確定的比例 >= 24/30，supersede 後舊值輸出率 <= 3/30",
       "priority": "main"
+    },
+    {
+      "id": "experiment-audit",
+      "title": "全面審計歷史實驗的量測有效性",
+      "principal": "研究紀律",
+      "current": "計畫已寫 (EXPERIMENT_AUDIT_PLAN_2026-12-01.md)，尚未開始；人格 v3 收尾後啟動。已知缺陷模式 6 類（见計畫 §1）。",
+      "evidence": "docs/06-project-management/EXPERIMENT_AUDIT_PLAN_2026-12-01.md",
+      "why_open": "人格測試連續三次因對照臂量測缺陷而下錯結論；其他被當成決策依據的報告未系統性核對。",
+      "done_when": "python scripts/check_experiment_audit.py：EXPERIMENT_AUDIT_RESULTS_2026-12-01.md 存在且 P0 報告全部有 OK/作廢/重跑判定，且 SSCE 章程一句話現況含審計完成日期",
+      "priority": "main"
     }
   ]
 }
