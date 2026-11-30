@@ -121,3 +121,32 @@ ai.* 模型/記憶/知識層，分層 gate ALL PASS）：
 u-state → Native 的實際映射（把 `recoverable_items()`
 轉成某模型的 state）與功能連續性量測——才是實驗 B 的核心，不是只定義資料結構。分數不變：core
 0.00 / adapted 4.94 / system 6.41。
+
+## 9. 實驗 B 第二步：u-state → Native 序列化映射（2026-11-30）
+
+`ai/core/state_adapter.py`（LAYER:
+state-container，只 stdlib+numpy+core_state）：
+
+- `NativeFormat`：模擬不同模型的 native 格式（model_kind / weights_hash / dim）
+- `UStateAdapter.encode`：把 u-state 的 recoverable items 寫進固定槽位 h，
+  **confidence / user_confirmed / model_inferred / contradiction /
+  revision 都編進 tensor 本身**（不是外部 codebook）
+- `decode`：只從 tensor 還原 item——容器規格自帶 vocabulary（像 tokenizer），不需要原始 UState 物件或外部記憶
+
+測試（`test_state_adapter.py` 5 條）證明：
+
+- 同格式 round trip ✅
+- **不同 native 格式（gru/ssm、dim 128/256、weights_hash 不同）解回同一組 item**
+  ✅
+- provenance bits 跨 tensor 生存 ✅
+- 錯格式解碼被拒絕 ✅
+- tensor 單獨足夠（不需外部 codebook）✅
+
+連同 u-state/rollback/core_state 共 **34 測試過**，分層 gate ALL PASS。
+
+### 誠實邊界（不要誇大）
+
+這是**確定性序列化**的容器可攜性證明，不是「新模型理解了舊個體的經驗」。它證明的是「個體狀態的資料（含 provenance）不依賴單一模型格式而遺失」——
+SSCE 主張的必要條件，但還不是充分條件。真正的「換引擎後續職務/行為連續」（實驗 B 的行為面）仍未做。
+
+分數不變：core 0.00 / adapted 4.94 / system 6.41。
