@@ -32,8 +32,8 @@
       "id": "duty-week-continuity",
       "title": "多事件後事實回想未達標（原誤名為職務連續性）",
       "principal": "SSCE 生命週期（實驗 A）",
-      "current": "公平版 duty_day_sweet_fair.json：A 完整歷史 34/36、B 持久 state 8/36。⚠️ probe 的 quiz 實為 '{who}的{attr}是什麼？'＝fact recall，不是職務連續性；不可當作職務證據。換 sweet 只 3→8。多事件訓練中。",
-      "evidence": "data/intelligence_reports/duty_day_sweet_fair.json",
+      "current": "三臂(duty_multievent_threearm.json)：A 34/36、A2(同LoRA關state)0/36、B state 9/36。B>A2 成立→state讀取有必要性（答案全靠state）；但B 9<20門檻，多事件回想仍只有25%。multievent訓練只8→9。七日從未跑。",
+      "evidence": "data/intelligence_reports/duty_multievent_threearm.json",
       "why_open": "RMT 的事實記憶未能直接承擔職務；state 多事件累積會腐化（state_accumulation 集合外 30/30）。",
       "done_when": "python scripts/probe_duty_day.py --adapter <candidate> --samples 12：B_state.correct >= 20/36 且 A_history >= 30/36（fact recall scope）；真正的職務連續性另立任務",
       "priority": "main"
