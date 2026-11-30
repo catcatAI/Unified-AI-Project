@@ -52,10 +52,10 @@
       "id": "core-score-still-zero",
       "title": "核心分仍 0.00",
       "principal": "智能定義（非 SSCE 主線）",
-      "current": "core 0.00/10；改裝模型分 4.94/10（sibling）。核心分只認 benchmark details 由核心產生的答案。",
+      "current": "core 0.00/10（不變）；改裝模型分 4.94/10 已於 2026-11-30 正式寫進 INTELLIGENCE_ASSESSMENT §0a 與 MEASUREMENT_MAP 第5條，第三類口徑已列。核心分本身仍未>0。",
       "evidence": "docs/06-project-management/intelligence_report.json",
       "why_open": "正式題 0/65 全空已修成 32/65（sweet adapter），但這些答案不走 census/probe 的 backend+passed path；改定義是人為決定。",
-      "done_when": "python scripts/report_intelligence.py --from-cache：core_score > 0，或 INTELLIGENCE 定義明确列入第三類 adapted-model 分數（二擇一，寫進 docs）",
+      "done_when": "python scripts/report_intelligence.py --from-cache：core_score > 0（由 benchmark details 經 census/probe 明確由核心產生且正確）；第三類改裝分已列，不構成核心分解決",
       "priority": "decision"
     },
     {

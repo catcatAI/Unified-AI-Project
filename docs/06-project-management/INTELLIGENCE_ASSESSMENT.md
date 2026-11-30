@@ -30,6 +30,24 @@ historical score inflation.**
 
 ---
 
+## 0a. 第三類分數：改裝模型分（adapted-model，2026-11-30）
+
+> 官方智能定義只有一個核心分（0.00/10）。但 2026-11-29/30 的 Qwen+RMT 實驗又有可量成果：拿公開預訓練模型改造（LoRA +
+> RMT + read
+> gate）後，自己對凍結題產生答案。這類成果既不冒充核心分、也不該被當成表層系統分，故新增**第三類 sibling 分數**，由
+> `apps/backend/src/ai/meta/adapted_model.py` 定義、`report_intelligence.py`
+> 並列輸出（欄位 `adapted_model_score`、`is_core_score=false`）。
+
+| 分數                         | 是什麼                                  | 現值                                    | 誰定義                     |
+| ---------------------------- | --------------------------------------- | --------------------------------------- | -------------------------- |
+| 核心分 core                  | 核心自己在 benchmark details 產生且正確 | **0.00/10**                             | `ai/meta/intelligence.py`  |
+| **改裝模型分 adapted-model** | 預trained模型經本地改造後自己產生的答案 | **4.94/10**（2026-11-30 sweet adapter） | `ai/meta/adapted_model.py` |
+| 系統分 system                | 含模板／檢索／確定性工具                | 6.41/10                                 | `report_intelligence.py`   |
+
+改裝模型分的外部錨點與核心分**相同**（facts←MMLU、math←GSM8K、tools←BFCL
+V4，門檻由 `pass_line()`
+推導，不手訂）；誠實度門也獨立（65 題、真/零/隨機對照、不同種子）。它**不是**智能核心分，不得用來宣稱核心智能提升。
+
 ## 0. 統一定義（The Single Definition — 2026-10-22）
 
 > **只有一個智能總分。**
