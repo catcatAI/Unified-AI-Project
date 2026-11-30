@@ -698,3 +698,16 @@ cosine" 是誤名——遞推 state 天然相似，0.77 量的是累積漂移，
 這又是同一類錯誤（E1 只量 prompt token、LRT
 probe 沒帶 latent、A 組被 write-memory 污染、這次把漂移當重疊）——**先修量測，再談根因**。分數不變：core
 0.00 / adapted 4.94 / system 6.41。
+
+## 33. oracle 定址診斷（2026-11-30）— 第一版作廢，公平版在跑
+
+想用 oracle 一刀切開 read 瓶頸 vs write 瓶頸。第一版把 write
+**增量**當 state 餵回去 →
+0/12，但這不公平：delta 的尺度/分布和正常累積 state 完全不同，模型本來就讀不了，不能據此說「不是 read 瓶頸」。第一版作廢。
+
+公平版：用**寫完目標 fact 當下的完整 state**（state_at_write，同分布）去問該 fact——等於完美時序定址。判讀（跑前）：
+
+- state_at_write > final → 後續寫入稀釋早期 fact → 累加保存瓶頸
+- state_at_write ≈ final → 寫入當下就沒存好 → write/encode 瓶頸
+
+30 題在跑，不先看數字改判讀。這又是同一類紀律（先修量測再下結論）。
