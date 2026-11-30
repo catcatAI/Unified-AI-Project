@@ -117,17 +117,18 @@ def main() -> int:
             oracle = state
             wrong = state
         hits["full"] += int(gold in ask(state, q))
-        hits["oracle_delta"] += int(gold in ask(oracle, q))
-        hits["wrong_delta"] += int(gold in ask(wrong, q))
+        hits["oracle_state_at_write"] += int(gold in ask(oracle, q))
+        hits["wrong_state"] += int(gold in ask(wrong, q))
 
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "samples": args.samples,
         "facts": args.facts,
         "correct": {k: f"{v}/{args.samples}" for k, v in hits.items()},
-        "read_bottleneck": hits["oracle_delta"] > hits["full"] + args.samples // 6,
-        "honest_note": "oracle_delta = perfect addressing to a single fact's write increment; "
-        "no training. If it doesn't beat full, info isn't usefully stored.",
+        "temporal_addressing_helps": hits["oracle_state_at_write"]
+        > hits["full"] + args.samples // 6,
+        "honest_note": "oracle_state_at_write = full state right after the fact was written; "
+        "no training. If it doesn't beat final, later writes diluted early facts.",
         "core_score_changed": False,
     }
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
