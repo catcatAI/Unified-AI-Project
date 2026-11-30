@@ -60,3 +60,19 @@
 | LRT recurrence 訓練（若甜蜜點不足） | LRT interleaved parallel training | 候選，不開大訓練前先小測 |
 | u-state 補 recoverability/rollback  | Always-On Agents 六軸             | 待做（非訓練）           |
 | Core score 要不要計入改裝模型分     | 人為定義決定                      | 待裁決                   |
+
+## 6. 已補上：Always-On 的 recoverability / rollback
+
+文獻對照 §2 指出「來源/信心/矛盾已有 u-state 法位，但 recoverability/rollback 尚未做」。现已補：`apps/backend/src/ai/core/state_rollback.py`：
+
+- `save_with_history(state, dir, keep=3)`：save 前先快照当前有效 state 到
+  `history/v<n>/`，再走原本 `CoreState.save`（**不改變「save 只寫兩檔」合約**）
+- `rollback(dir, to_version=None, expected_weights_hash=None)`：載入最近/指定快照，沿用 CoreState 的 checksum/weights 拒絕規則；沒有 history 或損毀即拒絕
+- `keep` 限制磁碟成長（最舊先丟）
+
+測試 `tests/ai/test_state_rollback.py`
+8 條：回滾上一版／指定版／keep 上限／無 history 拒絕／未知版拒絕／損毀快照拒絕／weights
+hash 檢查／正常 save 合約不變。連同既有 contract test 共 23 passed。
+
+這是 opt-in 模組，不進全域聊天路徑；與 `QwenRMTStep`/`CoreState`
+可組合。核心分 0.00、改裝分 4.31 不變。
