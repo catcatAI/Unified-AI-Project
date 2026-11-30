@@ -566,3 +566,22 @@ docstring、登錄簿 title/current/done_when 明確標註：
 - 接下來的 `train_multievent_state` 針對的是 fact recall 根因，如實命名
 
 這是「量測與名稱不符」的又一例（同 E1 假陽性/E2 假綠燈/LRT probe bug）。
+
+## 27. 三臂量測判讀規則（跑前登記，2026-11-30）
+
+multievent 訓練完成（loss 25.6→2.2），用三臂 probe 量（同種子 20261205）：
+
+| 臂                         | 路徑                                     | 回答的問題             |
+| -------------------------- | ---------------------------------------- | ---------------------- |
+| A_history                  | 裸語言（disable_adapter）                | 完整上下文能答多少     |
+| **A2_same_lora_state_off** | 同 LoRA/write-memory，只把 read_mem 歸零 | state 讀取本身加了什麼 |
+| B_state                    | 完整 RMT state 路徑                      | 持久 state 能答多少    |
+
+跑前判讀規則（看到數字不改）：
+
+- 訓練門檻：B ≥20/36、A ≥30/36（fact recall scope，不是職務）
+- **state 真正有貢獻的必要條件：B > A2**（同 LoRA 下，關掉 state 讀取會變差）
+- 若 B ≈ A2 → B 的分數來自 LoRA/語言先驗，不是 state → 不算 state 機制成功
+- 若 B < A2 → state 讀取反而有害
+
+A2 是 GPT 第三輪要求的公平對照，補上後才第一次能回答「state 讀寫本身是否真的有功能價值」，而不只是 A/B 不同 LoRA 的混淆。
