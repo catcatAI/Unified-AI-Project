@@ -78,6 +78,10 @@ CRITICAL = (
     "data/intelligence_reports/cross_model_reader.json",
     "data/intelligence_reports/duty_day_sweet_fair.json",
     "data/intelligence_reports/duty_multievent_threearm.json",
+    "data/intelligence_reports/slot_utilization.json",
+    "data/intelligence_reports/diverse_write_train.json",
+    "data/intelligence_reports/diverse_write_slot_util.json",
+    "data/intelligence_reports/diverse_write_accum.json",
 )
 
 PRODUCERS = {

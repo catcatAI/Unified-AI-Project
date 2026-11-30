@@ -647,3 +647,29 @@ adapter 繼續訓練 400 步、diversity-weight 0.1。
    **≥12/30**（從 6 上升 → 多筆回想真的改善）
 
 只有其中一項達標不算：cosine 降但 R4 不升＝分開了但讀不到；R4 升但 cosine 不降＝靠別的機制，不是本次修法。任一失敗如實記，不改門檻、不跳七日。
+
+## 31. write 去相關修法失敗 + 量測目標不一致的洞察（2026-11-30）
+
+`train_diverse_write.py` 400 步完成（training div -0.25→-0.57），但獨立 probe：
+
+| 量                      | 前   | 後        | 門檻    |
+| ----------------------- | ---- | --------- | ------- |
+| cross-fact state cosine | 0.77 | **0.769** | <0.5 ❌ |
+| R4                      | 6/30 | **3/30**  | ≥12 ❌  |
+| R4 集合外               | —    | 12/30     | 下降 ❌ |
+
+**兩項全不過** → 修法失敗，不延長、不調門檻。
+
+**技術洞察（量測目標不一致）**：
+
+- training penalty 量的是 **write direction**（`state-prev`，增量）的 cosine
+- probe 量的是 **state 絕對位置** 的 cosine
+- 兩者不同：增量被去相關了（div 降），但 state 是累加的，正交增量都加到同一 anchor
+  → 絕對位置仍重疊（0.769）。
+
+→
+Optimization 了錯誤目標。更深的含義：**累加式 write 天然把 state 擠在一起，去相關增量不夠**；要讓不同 fact 真正分開，需要 addressing（每個 fact 寫到獨立子空間），不是只讓增量方向不同。這與 Always-On/LRT 的「寫到哪裡」缺口一致，也與 §29 的 representation 重疊根因吻合。
+
+下一步若繼續，须改的是 write
+addressing（寫入定址），不是再去相關增量。但這是新的機制方向，需人為決定，不默默開。分數不變：core
+0.00 / adapted 4.94 / system 6.41。
