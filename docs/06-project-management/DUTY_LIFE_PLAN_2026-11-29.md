@@ -523,3 +523,16 @@ packed{False,True}。每格 train→同 probe（種子 20261206）。跑前甜�
 - 全部 cell 的 R4 最高只有 8/30（f5_packed），仍遠低於原門檻 12/30；所以甜蜜點是「相對最佳」不是「已解決多筆共存」。
 
 核心分 0.00、改裝分 4.31 不變。不因看到数字改甜蜜點定義。
+
+## 25. 一日 smoke 公平性修正（2026-11-30）
+
+用 sweet adapter 重跑一日 12 天，初版得到 A 完整歷史 3/36、B state
+8/36（看起來 B 贏）。但查 code 發現**公平性缺陷**：A 組把長 history 塞進 RMT
+forward，adapter 的 write-memory 會對長 prompt 反應 →
+A 被自己干擾，3/36 不可信（舊 gate 版 A 是 13/36，同模型不該差這麼多）。
+
+修正：`answer_plain()` 用
+`peft.disable_adapter()` + 直接 input_ids（裸語言路徑，無 mem），讓 A 真的是「完整上下文语言模型」對照。公平版重跑中。初版
+`duty_day_sweet.json` 降為不公平快照，不作結論。
+
+這與先前 E1c/GPT 抓到的 probe bug 同類：**先修量測，再讀數字**。

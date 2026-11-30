@@ -115,6 +115,20 @@ def main() -> int:
                     break
         return tok.decode(g[len(ids) :], skip_special_tokens=True).strip()
 
+    def answer_plain(ids: list) -> str:
+        """A control: full history via the PLAIN language path (no RMT memory).
+        Fairness: A_history must not be distorted by the adapter's write-memory
+        reacting to a long prompt (GPT-caught issue)."""
+        g = list(ids)
+        with torch.no_grad(), peft.disable_adapter():
+            for _ in range(args.max_gen):
+                logits = peft(input_ids=torch.tensor([g], device=rmt.device)).logits
+                nxt = int(logits[0, -1].argmax())
+                g.append(nxt)
+                if nxt == eos:
+                    break
+        return tok.decode(g[len(ids) :], skip_special_tokens=True).strip()
+
     hits = {"A_history": 0, "B_state": 0}
     costs = {"A_history": [], "B_state": []}
     total_q = 0
@@ -141,7 +155,7 @@ def main() -> int:
                 if u:
                     hist += [start] + enc(u) + [eos] + enc(a) + [eos]
             t0 = time.perf_counter()
-            got_a = answer(hist + q_ids, None)
+            got_a = answer_plain(hist + q_ids)  # plain LM, no memory interference
             costs["A_history"].append((time.perf_counter() - t0, len(hist + q_ids)))
             hits["A_history"] += int(gold in got_a)
             # B: carried state (write cost amortized over quiz questions)
