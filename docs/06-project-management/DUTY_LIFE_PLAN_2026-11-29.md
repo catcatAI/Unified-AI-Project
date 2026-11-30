@@ -631,3 +631,19 @@ recall scope，不是職務連續性（見 §26）。
 cosine 是否下降（0.78→更低），再量 R4 是否上升。兩者同時才算修好。30 題確認中；不改門檻、不跳七日。
 
 文獻對應：RMT/MEMORYLLM 的「模型學會控制 memory 操作」——我們只學了寫的內容，沒學到「寫到哪裡」。這是 RMT 門控之後的下一個缺口。
+
+## 30. 對準根因的修法：write 表徵去相關（2026-11-30，跑前登記）
+
+根因（§29）：slot 全用（1.0）但跨 fact cosine 0.77 → representation 重疊。
+`train_diverse_write.py`：不改模型結構，只在 CE 上加 write-direction 去相關懲罰（同 session 內不同 teaching
+turn 的 state delta 之間 cosine 懲罰），從 sweet
+adapter 繼續訓練 400 步、diversity-weight 0.1。
+
+跑前雙向門檻（兩項同時才算修好）：
+
+1. `probe_slot_utilization.py`（同種子 20261214）cross-fact cosine **<0.5**
+   （從 0.77 下降 → representation 真的分開）
+2. `probe_state_accumulation.py`（同種子 20261206）R4
+   **≥12/30**（從 6 上升 → 多筆回想真的改善）
+
+只有其中一項達標不算：cosine 降但 R4 不升＝分開了但讀不到；R4 升但 cosine 不降＝靠別的機制，不是本次修法。任一失敗如實記，不改門檻、不跳七日。
