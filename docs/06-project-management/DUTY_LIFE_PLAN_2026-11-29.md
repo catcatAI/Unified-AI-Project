@@ -711,3 +711,21 @@ probe 沒帶 latent、A 組被 write-memory 污染、這次把漂移當重疊）
 - state_at_write ≈ final → 寫入當下就沒存好 → write/encode 瓶頸
 
 30 題在跑，不先看數字改判讀。這又是同一類紀律（先修量測再下結論）。
+
+## 34. oracle 定址診斷結果（2026-11-30）
+
+- 公平版 30 題：`timeout 900` 超時（exit=124），無結果，作廢（3 臂 × 4 facts ×
+  40 token 在 CPU 太慢）。
+- 縮小版 12 題（max-gen 24）：
+  - full state = **1/12**
+  - oracle_state_at_write（寫入當下完整 state）= **0/12**
+  - wrong_state = 0/12
+  - `temporal_addressing_helps: false`
+
+**判讀（跑前規則）**：oracle 不優於 final
+→ 不是「後續寫入稀釋早期 fact」，而是**寫入當下就沒把 fact 存成可讀形式**。但 full=1/12 與先前 duty_day 的 3/12／9/36 差异大（gen 長度 24
+vs 32、target 選法不同），樣本也小，所以只記方向指向 write，不當作精確結論。
+
+與 §32 合看：write 增量已正交（-0.257）、slot 全用、state 必要性 confirmed，但 oracle 寫入當下也讀不出 → 瓶頸在
+**write 的 representation 是否可被 read
+head 解碼**，不是增量重疊、不是容量、不是累加稀釋。

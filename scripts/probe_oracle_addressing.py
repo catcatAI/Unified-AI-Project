@@ -48,6 +48,7 @@ def main() -> int:
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--facts", type=int, default=4)
+    p.add_argument("--max-gen", type=int, default=24)
     p.add_argument("--samples", type=int, default=30)
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
@@ -76,7 +77,7 @@ def main() -> int:
         ids = [sid] + enc(q) + [eid]
         g = list(ids)
         with torch.no_grad():
-            for _ in range(40):
+            for _ in range(args.max_gen):
                 logits, _ = model(torch.tensor([g], device=model.device), state)
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
