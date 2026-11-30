@@ -536,3 +536,21 @@ A 被自己干擾，3/36 不可信（舊 gate 版 A 是 13/36，同模型不該�
 `duty_day_sweet.json` 降為不公平快照，不作結論。
 
 這與先前 E1c/GPT 抓到的 probe bug 同類：**先修量測，再讀數字**。
+
+### 25.1 公平版一日結果：B 仍遠輸 A
+
+`duty_day_sweet_fair.json`（A 改裸語言路徑）：
+
+| 機制                          | 正確      | 延遲  | 序列  |
+| ----------------------------- | --------- | ----- | ----- |
+| A 完整歷史（裸 Qwen）         | **34/36** | 8.99s | 125.2 |
+| B 持久 state（sweet adapter） | **8/36**  | 1.27s | 76.6  |
+
+`correctness_non_catastrophic: false`（門檻 B ≥ A−12 = 22，B=8 未過）。
+
+初版 B=8/A=3 是 A 組被 RMT
+write-memory 干擾的假象；公平對照後 A=34（合理），B=8（22%）——真實結論：**換 sweet
+adapter 只把 B 從 3 提升到 8，持久 state 在職務場景仍遠輸完整歷史**。瓶頸不是 adapter 版本，是 state 多事件累積/讀取機制（與 state_accumulation
+R2/R4 腐化同一根因）。
+
+七日測試維持不跑（一日都沒過）。登錄簿 current 已更新。

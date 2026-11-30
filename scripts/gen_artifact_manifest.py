@@ -76,6 +76,7 @@ CRITICAL = (
     "data/intelligence_reports/cross_model_baseline.json",
     "data/intelligence_reports/cross_model_behavior.json",
     "data/intelligence_reports/cross_model_reader.json",
+    "data/intelligence_reports/duty_day_sweet_fair.json",
 )
 
 PRODUCERS = {
