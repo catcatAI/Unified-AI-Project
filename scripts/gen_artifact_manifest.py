@@ -71,6 +71,8 @@ CRITICAL = (
     "data/intelligence_reports/f3_packed_verify.json",
     "data/intelligence_reports/lrt_latent_train.json",
     "data/intelligence_reports/lrt_accumulation.json",
+    "data/intelligence_reports/lrt_latent_v2_train.json",
+    "data/intelligence_reports/lrt_v2_accumulation.json",
 )
 
 PRODUCERS = {
