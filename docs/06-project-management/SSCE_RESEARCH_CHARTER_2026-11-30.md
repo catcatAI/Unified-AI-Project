@@ -304,3 +304,29 @@ state 只會得到 0 分。這也印證 §13（state 不贏檢索）與§34（wr
 representation 不可讀）：state 目前不適合承載「要精確讀出的穩定值」。
 
 分數不變：core 0.00 / adapted 4.94 / system 6.41。
+
+## 15. 人格測試 0/8 的兩次修正（2026-12-01）— 如實記錄下結論太快
+
+用户問「0/8 會不會又是哪出問題」，查證後我**兩次下結論都太快**：
+
+1. 第一次（§14）：直接接受 0/8，寫「人格不適合 state」→ 太快。
+2. 第二次：trace 見 state norm 1442 vs mem
+   4.41，判「mega-turn 耦合」，改逐欄位寫入 →
+   **也錯**：`personality_storage_v2.json` 逐欄位寫入後 state norm 1507、C 仍
+   **0/8**。
+3. 第三次 trace（正確定位）：
+   - mem norm 4.41；**寫一次 state
+     norm 就 1421**，後續 1411/1415（穩定，不是越寫越大）
+   - 所以不是 mega-turn、不是累加爆炸——是 `mem_write`
+     訓練出的 state 尺度本來就是 ~1400（遠大於 mem anchor
+     4.4），語言頭看不到可讀分布
+   - read gate sigmoid ≈0.51 只把它削到 ~700，仍巨大
+
+**最終判讀（不修 dialect）**：state 在這個 adapter 上把 write 表徵放大到語言頭不可讀的尺度 → 任何「精確讀出穩定值」（人格/fact 都一樣）都是 0。dict
+8/8 是對的結論（人格該放 config），但理由不是「人格不適合 state」, 而是「這個 state 訓練目標本身就不可讀」——這是 §34
+oracle 的同一根因。
+
+**帶來的實際改寫**：下一個該修的不是 probe、不是人格 storage 策略，而是
+**mem_write 的 scale 正則化**（讓 state 尺度接近 mem
+anchor，語言頭才讀得到）。這是對症的訓練目標，不是再換 storage 方案。分數不變：core
+0.00 / adapted 4.94 / system 6.41。

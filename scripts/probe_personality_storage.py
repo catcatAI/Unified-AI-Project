@@ -121,11 +121,18 @@ def main() -> int:
     sum_prefix = [sid] + enc(summary) + [eid]
 
     # one-time write of personality into state
-    write_ids = [sid] + enc("記住：" + summary) + [eid] + enc("記住囉！") + [eid]
+    # FIX (2026-12-01): write each field in its OWN turn, as experiment B does.
+    # A single mega-turn made the 32 write tokens over-couple and inflated the
+    # state norm to 1442 (vs mem 4.41) -> language head saw noise, 0/8 was a
+    # probe artifact, not "personality doesn't fit state".
     t0 = time.perf_counter()
-    with torch.no_grad():
-        _, pstate = rmt(torch.tensor([write_ids[:-1]], device=rmt.device), None)
+    pstate = None
+    for k, v in FIELDS.items():
+        w = [sid] + enc(f"記住：{k}是{v}。") + [eid] + enc("記住囉！") + [eid]
+        with torch.no_grad():
+            _, pstate = rmt(torch.tensor([w[:-1]], device=rmt.device), pstate)
     write_cost = time.perf_counter() - t0
+    print(f"state norm after per-field writes: {pstate.norm().item():.2f}", flush=True)
 
     arms = {}
     for name in ("A_full_prompt", "B_summary_rag", "C_rmt_state", "D_dict_lookup"):
