@@ -169,3 +169,18 @@ token 相同，代表還沒到「會答出差異」——這不是已訓練 read
 的完成條件（兩臂 ≥24/30 且差距 ≤10pp）仍未達，需要訓練過的 reader。
 
 分數不變：core 0.00 / adapted 4.94 / system 6.41。
+
+## 11. 實驗 B trained reader（2026-11-30，跑前登記）
+
+`train_cross_model_reader.py`：把 u-state 的職務 item 序列化成兩個 native 格式（gru/hash
+a、ssm/hash b，dim 256），共享 decoder 用兩個小投影 +
+head 從任一格式讀出物品 value。題目是「key → value」讀出（16 pair、4 key×4
+value），測的是**跨格式 state readout**，不是語言理解。
+
+跑前門檻（登錄簿 cross-model-behavior-continuity 的 done_when）：A ≥24/30、B
+≥24/30、兩臂差距 ≤3/30，held-out seed
+20261212。400 步訓練在跑。若過，代表「同一份 canonical
+state 能被不同格式的 reader 讀出相同內容」——功能連續性的最小證明；若不過，如實記並留登錄簿。
+
+注意：這不是自然語言問答，也不是「新模型理解舊經驗」；是容器→native
+→可訓練 reader 的讀出路徑是否通。核心分/改裝分不變。
