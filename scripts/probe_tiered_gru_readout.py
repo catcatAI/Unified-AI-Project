@@ -58,6 +58,7 @@ from ai.core.ustate import UItem, UState  # noqa: E402
 KEYS = ["inventory", "wakeup", "pet", "limit"]
 VALUES = ["monday", "friday", "tea", "coffee"]
 DIM = 16 * 8 + 64  # 192 = tiered fine + compressed
+READ_TOKEN = len(KEYS)  # fixed query token: forces the GRU to read from state only
 
 
 def _state(h, weights_hash: str) -> CoreState:
@@ -95,7 +96,6 @@ def main() -> int:
     gru = GRUCore(token_count=len(KEYS) + 2, hidden=DIM, emb=16, device="cpu", seed=0)
     opt = torch.optim.AdamW(gru.parameters(), lr=args.lr)
     lossf = torch.nn.CrossEntropyLoss()
-    key_tok = {k: i for i, k in enumerate(KEYS)}
     val_tok = {v: i for i, v in enumerate(VALUES)}
 
     pairs = [(k, v) for k in KEYS for v in VALUES]
@@ -118,15 +118,15 @@ def main() -> int:
         h = np.asarray(ad.encode(make_u(k, v)).tensors["h"])
         return torch.as_tensor(h, dtype=torch.float32)
 
-    def predict(h, k) -> int:
+    def predict(h) -> int:
         with torch.no_grad():
-            query = torch.tensor([[key_tok[k]]], dtype=torch.long)
+            query = torch.tensor([[READ_TOKEN]], dtype=torch.long)
             out, _ = gru.ai_step(query, _state(h, fmt.weights_hash))
         return int(out[0, -1].argmax())
 
     for step in range(args.steps):
         k, v = rng.choice(train_pairs)
-        query = torch.tensor([[key_tok[k]]], dtype=torch.long)
+        query = torch.tensor([[READ_TOKEN]], dtype=torch.long)
         out, _ = gru.ai_step(query, _state(encode(k, v), fmt.weights_hash))
         loss = lossf(out[0, -1].unsqueeze(0), torch.tensor([val_tok[v]]))
         opt.zero_grad()
@@ -140,7 +140,7 @@ def main() -> int:
         hits, shown = 0, []
         for _ in range(samples):
             k, v = r.choice(pool)
-            pred = predict(encode(k, v), k)
+            pred = predict(encode(k, v))
             hits += int(pred == val_tok[v])
             if len(shown) < 3:
                 guess = VALUES[pred] if pred < len(VALUES) else "?"
