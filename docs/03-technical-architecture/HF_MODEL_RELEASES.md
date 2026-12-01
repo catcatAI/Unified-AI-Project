@@ -54,6 +54,12 @@ hf auth login                        # 需先登入（目前帳號：Lin023）
 hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetuned
 ```
 
+> **2026-12-01 修正**：上傳的 `adapter_config.json` 原本把
+> `base_model_name_or_path` 寫成本機絕對路徑（`/home/cxuo/…/data/models/qwen3-0.6b`），
+> 其他機器用 `PeftModel.from_pretrained` 會解析失敗。已改為 `Qwen/Qwen3-0.6B`
+> 並重新上傳（commit `d9c88e97`，README 同步 `fae24b55`）；以 hub 檔案重新載入驗證
+> 224 個 LoRA key 已就位。
+
 ## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
 
 | 項目               | 內容                                                                                                                                                                                                                                                     |
@@ -72,6 +78,7 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | **`adapter_sweet.pt`**（現行）                                      | 甜蜜點 adapter（sweep `f3_packed`）；fact 留出 29/30、正式題 65/65 非空、32/65 正確（knowledge 11/15、math 18/40、code 3/10）；SHA-256 `852066b4…2409eb8` |
 | `adapter_gate.pt`（superseded） | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2` |
+| `adapter_slots4.pt`（**實驗，非現行**） | 分槽寫入（`slots=4`）修正多筆共存：R4 6→**25/30**、R2 12→27；但 CORR 7→1/30、R4 out-of-set 1→14/30，預登記第三條不成立，故不取代 sweet；SHA-256 `14eaf94d…139d91`；詳見 `docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md` |
 | `adapter_fact_v2.pt`（superseded）                                 | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48`               |
 | `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                                   |
 | `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                                        |

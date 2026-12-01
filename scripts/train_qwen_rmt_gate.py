@@ -44,10 +44,19 @@ CORPUS = REPO / "data" / "core_corpus"
 
 
 class GatedQwenRMT(QwenRMT):
-    def __init__(self, base, memory: int = 32):
+    def __init__(self, base, memory: int = 32, slots: int = 1):
         super().__init__(base, memory)
+        if int(slots) < 1:
+            raise ValueError(f"slots must be >= 1, got {slots!r}")
+        # slots > 1 = non-decaying write: each write replaces ONE slot, so facts
+        # written into earlier slots stay readable. Write-rule result
+        # (STATE_LAB_RESULTS_2026-12-01): a rule that decays every key loses
+        # capacity (0 at k=8), a per-slot overwrite keeps it (8 at k=8).
+        # slots = 1 reproduces the historical adapter bit-for-bit.
+        self.slots = int(slots)
         d = base.config.hidden_size
         self.mem_gate = nn.Linear(d, 1, bias=True)  # sigmoid scalar per sample
+        self._write_count = 0
 
     def forward(
         self,
@@ -61,7 +70,13 @@ class GatedQwenRMT(QwenRMT):
         (GPT 2026-11-30: A must differ from B only in state read/write)."""
         emb = self.base.get_input_embeddings()(ids)
         b, n = ids.shape
-        read_mem = self.mem.unsqueeze(0).expand(b, -1, -1) if state is None else state
+        m = self.memory
+        read_len = self.slots * m
+        if state is None:
+            bank = self.mem.unsqueeze(0).unsqueeze(0).expand(b, self.slots, m, -1)
+        else:
+            bank = state.reshape(b, self.slots, m, -1)
+        read_mem = bank.reshape(b, read_len, -1)
         write_mem = self.mem.unsqueeze(0).expand(b, -1, -1)
         if gate_on:
             g = torch.sigmoid(self.mem_gate(emb[:, 0, :])).unsqueeze(-1)  # [b,1,1]
@@ -71,8 +86,20 @@ class GatedQwenRMT(QwenRMT):
         inputs = torch.cat([read_mem, emb, write_mem], dim=1)
         out = self.base(inputs_embeds=inputs, output_hidden_states=True, use_cache=False)
         hs = out.hidden_states[-1]
-        new_state = self.mem_write(hs[:, self.memory + n :, :])
-        logits = self.base.lm_head(hs[:, self.memory : self.memory + n, :])
+        written = self.mem_write(hs[:, read_len + n :, :])
+        if self.slots == 1:
+            new_state = written
+        else:
+            # Deterministic round-robin address: no learned addressing, each
+            # write owns a slot, earlier slots are not scaled or decayed.
+            index = self._write_count % self.slots
+            self._write_count += 1
+            # store the ungated write into its own slot: the gate shapes
+            # reading only, so it must not rescale (decay) the other slots
+            bank = bank.clone()
+            bank[:, index] = written
+            new_state = bank.reshape(b, read_len, -1)
+        logits = self.base.lm_head(hs[:, read_len : read_len + n, :])
         return logits, new_state
 
 

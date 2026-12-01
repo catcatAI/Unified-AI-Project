@@ -60,7 +60,9 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
-    rmt = GatedQwenRMT(peft, int(payload.get("memory", 32)))
+    rmt = GatedQwenRMT(
+        peft, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1))
+    )
     rmt.load_state_dict(payload["state_dict"], strict=False)
     rmt = rmt.to(torch.device(args.device))
     rmt.eval()

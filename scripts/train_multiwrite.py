@@ -72,6 +72,12 @@ def main() -> int:
     p.add_argument("--steps", type=int, default=3000)
     p.add_argument("--batch", type=int, default=2)
     p.add_argument("--memory", type=int, default=32)
+    p.add_argument(
+        "--slots",
+        type=int,
+        default=1,
+        help="state slots; >1 = non-decaying per-slot writes (keeps earlier facts)",
+    )
     p.add_argument("--max-len", type=int, default=256)
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
@@ -122,7 +128,7 @@ def main() -> int:
     )
     for param in base.parameters():
         param.requires_grad = False
-    model = GatedQwenRMT(base, args.memory)
+    model = GatedQwenRMT(base, args.memory, slots=args.slots)
     if args.init_adapter and Path(args.init_adapter).is_file():
         payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
         model.load_state_dict(payload["state_dict"], strict=False)
@@ -175,6 +181,7 @@ def main() -> int:
             "state_dict": keep,
             "base": "Qwen/Qwen3-0.6B",
             "memory": args.memory,
+            "slots": args.slots,
             "recipe": "multi-fact sessions: write k facts, then ask all k",
         },
         adapter / "adapter.pt",
@@ -184,6 +191,7 @@ def main() -> int:
         "steps": args.steps,
         "facts_per_session": args.facts_per_session,
         "packed": args.packed,
+        "slots": args.slots,
         "pre_registered": "R1 >= 24/30 AND R4 >= 12/30 (R4 baseline 1/3) AND out-of-set drops",
         "note": "evaluation via scripts/probe_state_accumulation.py on the saved adapter",
     }
