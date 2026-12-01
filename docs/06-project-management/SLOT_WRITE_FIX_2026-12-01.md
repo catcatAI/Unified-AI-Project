@@ -84,14 +84,33 @@ lr 1e-4、CPU、synthetic-ratio 0.5、max-len 96），唯一差別是 `slots`：
 
 ## 7. 未跑與限制（如實記）
 
-- 未跑 `verify_qwen_rmt_gate.py` 的 65 題兩面 gate（約 15 分鐘 CPU）：R4 失敗已足以判定，
-  不把未跑的檢查說成通過。凍結題表現**未知**。
+- **已補跑**（2026-12-01T19:53，`verify_qwen_rmt_gate.py --adapter adapter_slots4.pt`，
+  seed 20261201，1146 秒，資料 `data/intelligence_reports/slots4_gate_verify.json`）：
+  - held-out 事實（不同關聯措辭）：**11/30**（預登記線 24/30）
+  - 凍結題：**65/65 非空、18/65 正確**（knowledge 8/15、math 8/40、code 2/10）
+  - 同一 gate 的對照：`adapter_sweet.pt` 29/30、65/65 非空、32/65 正確
+  - **兩面 gate 不通過**（`two_sided_gate_pass: false`）。注意它不是「全空」那種失敗：
+    非空 65/65，只是正確率低。真正致命的是 held-out 措辭從 29/30 掉到 11/30——
+    多訓 200 步＋分槽寫入把「換一種說法還記得」的能力吃掉了，而 `probe_state_accumulation`
+    的 R1 27/30 用的是訓練措辭，看不到這個損失。
+  - 結論：`adapter_slots4.pt` 在任何一項上都不優於 `adapter_sweet.pt`，維持實驗檔身分。
 - 30 樣本/臂，單一隨機種子；R2/R4 的差距（27 vs 11、25 vs 4）遠大於樣本噪音，但
   CORR 與 out-of-set 的落差只有一個種子。
 - 未實作「內容尋址的 delta 寫入」；那才是同時保住多筆與更正的下一步，
   但 `oracle_addressing` 顯示尋址本身沒學起來，需先解決尋址再談 delta。
 
-## 8. 重跑指令
+## 8. 下一步（內容定址）的前置已被否証
+
+`CONTENT_ADDRESS_PREREG_2026-12-01.md` §2.5 的實測（`scripts/probe_rmt_addressing.py`，
+30 樣本 × 4 事實，103 秒）：四組 key 全不過預登記門檻。
+
+- 未中心化：跨事實 cos 0.857、間隙 0.028 → cosine 不是位址空間。
+- 中心化後：跨事實 0.048、τ = 0.155 存在、重述 0.75，但查詢端只有 0.50（門檻 0.75）。
+
+依預登記，內容定址的 stage 2 **不執行**。所以本檔的 CORR 1/30 與集合外 14/30
+**沒有**已實作的修正路徑；下一步是學習式查詢投影或容器側帳本，兩者都是新任務。
+
+## 9. 重跑指令
 
 ```bash
 # 修正臂

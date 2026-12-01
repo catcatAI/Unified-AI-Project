@@ -64,10 +64,16 @@ class GatedQwenRMT(QwenRMT):
         state: torch.Tensor | None = None,
         gate_on: bool = True,
         state_off: bool = False,
+        return_hs: bool = False,
     ):
         """state_off=True zeroes ONLY the read memory: identical LoRA/base/
         write-memory path otherwise. Fair control for 'what does state add?'
-        (GPT 2026-11-30: A must differ from B only in state read/write)."""
+        (GPT 2026-11-30: A must differ from B only in state read/write).
+
+        return_hs=True also returns the last hidden states, so a probe can read
+        the WRITE block (positions ``read_len .. read_len+n-1``) and measure
+        whether the model's own hidden states carry a usable address key. It
+        changes no numbers; the default path returns the same two values."""
         emb = self.base.get_input_embeddings()(ids)
         b, n = ids.shape
         m = self.memory
@@ -100,6 +106,8 @@ class GatedQwenRMT(QwenRMT):
             bank[:, index] = written
             new_state = bank.reshape(b, read_len, -1)
         logits = self.base.lm_head(hs[:, read_len : read_len + n, :])
+        if return_hs:
+            return logits, new_state, hs
         return logits, new_state
 
 

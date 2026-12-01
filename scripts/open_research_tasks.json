@@ -12,7 +12,7 @@
       "id": "multi-fact-coexistence-r4",
       "title": "多筆共存 R4 未達門檻",
       "principal": "SSCE 狀態演化",
-      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。state_lab（2026-12-01）定出上限：k=4 的槽式存儲在 d=8/16/32/96 皆 1.000，k* = 槽數（8槽 k=16→0.532、k=32→0.271），additive k*≈d；rebind 只有 delta（1.000）與命中覆寫（1.000）存活，additive 0.516–0.561 → 6/30 不能用「槽不夠」解釋。成因已分離成兩個不同的寫入缺陷（見 state-lab-write-rule）：SlotMemoryCore 每次寫入衰減所有槽再攤到所有槽（同一控制器換成單槽覆寫即由 k=8 0.231 升到 0.963）；Qwen RMT 是 32 個固定位置每輪整塊重壓縮（new_state=mem_write(hs[32+n:])），需要 LM 之外的定址帳本。2026-12-01 晚：QwenRMT 分槽寫入（slots=4，同起點、同 200 步）把 R2 11→27、R4 4→25，但 CORR 7→1/30、R4 集合外 1→14/30，預登記第三條（集合外要降）未通過，故只以 HF 實驗檔保存（docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md）。",
+      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。state_lab（2026-12-01）定出上限：k=4 的槽式存儲在 d=8/16/32/96 皆 1.000，k* = 槽數（8槽 k=16→0.532、k=32→0.271），additive k*≈d；rebind 只有 delta（1.000）與命中覆寫（1.000）存活，additive 0.516–0.561 → 6/30 不能用「槽不夠」解釋。成因已分離成兩個不同的寫入缺陷（見 state-lab-write-rule）：SlotMemoryCore 每次寫入衰減所有槽再攤到所有槽（同一控制器換成單槽覆寫即由 k=8 0.231 升到 0.963）；Qwen RMT 是 32 個固定位置每輪整塊重壓縮（new_state=mem_write(hs[32+n:])），需要 LM 之外的定址帳本。2026-12-01 晚：QwenRMT 分槽寫入（slots=4，同起點、同 200 步）把 R2 11→27、R4 4→25，但 CORR 7→1/30、R4 集合外 1→14/30，預登記第三條（集合外要降）未通過，故只以 HF 實驗檔保存（docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md）。2026-12-01 晚補跑 slots4 的 65 題兩面 gate（slots4_gate_verify.json，1146 秒）：held-out 事實 11/30（門檻 24）、凍結 65/65 非空 18/65 正確（sweet 32/65）→ two_sided_gate_pass=false；故 slots4 在任何一項都不優於現行檔。下一步的內容定址＋命中覆寫＋新舊標記已寫成預登記（CONTENT_ADDRESS_PREREG_2026-12-01.md），先量 read-only 尋址（rmt_addressing.json）：raw key 跨事實 cos 0.857（塌陷）、中心化後 0.048 且 τ=0.155 但查詢端只有 0.50（門檻 0.75）→ 四組全不過，stage 2 依預登記不執行。",
       "evidence": "data/intelligence_reports/bm25_mirror.json",
       "why_open": "state 更新幅度平均（cos 0.90 累加式），32 slot 沒學會對應不同 fact；LRT 最小版也沒解決（R4 5/30）。",
       "done_when": "python scripts/probe_state_accumulation.py --adapter <candidate> --samples 30 的 R4 >= 12/30 且 R1 >= 24/30 且集合外答案 <= 3/30",
@@ -106,6 +106,16 @@
       "evidence": "data/intelligence_reports/tiered_gru_readout.json",
       "why_open": "容器要能脫離原程式實例存活；目前做到的是「目錄級可攜」（tensor＋codebook 一起走），不是「tensor 單獨可攜」。",
       "done_when": "./.venv/bin/python -m pytest tests/ai/test_tiered_state.py 全過，且 scripts/probe_tiered_gru_readout.py 的 unseen_rate >= 0.75（目前 0.0）",
+      "priority": "main"
+    },
+    {
+      "id": "rmt-address-query-side",
+      "title": "RMT 內容定址：寫入端可分、查詢端不可分",
+      "principal": "SSCE 狀態演化（寫入規則）",
+      "current": "rmt_addressing.json（30 樣本×4 事實，seed 20261201，103 秒）：raw mean 重述 65/120、查詢 51/120、跨事實 cos 0.857；中心化的 mean_c 重述 90/120（0.75）、查詢 60/120（0.50）、跨事實 0.048、τ 0.155；last_c 查詢 34/120。四組全不過門檻（0.90／0.50／0.75），依 CONTENT_ADDRESS_PREREG_2026-12-01.md §2.3 不進 stage 2、不訓練。",
+      "evidence": "data/intelligence_reports/rmt_addressing.json",
+      "why_open": "去各向異性後寫入端特徵可分（重述 0.75、跨事實 0.048、τ 存在），但提問句與寫入句不對稱，查詢 key 只有 0.50；oracle_addressing 已顯示學習式尋址在此預算沒學起來（12 題 full 1/12、oracle 0/12）。",
+      "done_when": "python scripts/probe_rmt_addressing.py --adapter <candidate> --samples 30 的 mean_c retell_top1 >= 108/120 且 query_top1 >= 90/120 且 mean_cross_cos <= 0.5",
       "priority": "main"
     }
   ]
