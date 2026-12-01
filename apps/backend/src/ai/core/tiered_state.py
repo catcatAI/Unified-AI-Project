@@ -40,6 +40,8 @@ PER_SLOT = 8  # [has, hash_hi, hash_lo, conf, confirmed, inferred, contra, rev]
 
 
 def _hash_pair(key: str, value: str) -> Tuple[int, int]:
+    """Stable 0..65535 pair hash. Stored NORMALIZED to [0,1] in the tensor
+    (see encode) — raw 16-bit ints as float32 made the GRU loss oscillate."""
     h = hashlib.sha256(f"{key}\x00{value}".encode("utf-8")).digest()
     return (int.from_bytes(h[:4], "big") % 65536, int.from_bytes(h[4:8], "big") % 65536)
 
@@ -86,8 +88,8 @@ class TieredAdapter:
             hi, lo = self._register(i.key, i.value)
             base = slot * PER_SLOT
             h[0, base + 0] = 1.0
-            h[0, base + 1] = hi
-            h[0, base + 2] = lo
+            h[0, base + 1] = hi / 65535.0  # normalized: keeps gradient stable
+            h[0, base + 2] = lo / 65535.0
             h[0, base + 3] = i.confidence
             h[0, base + 4] = float(i.user_confirmed)
             h[0, base + 5] = float(i.model_inferred)
@@ -122,7 +124,7 @@ class TieredAdapter:
             base = slot * PER_SLOT
             if base + 1 >= len(h) or h[base] < 0.5:
                 continue
-            pair = (int(h[base + 1]), int(h[base + 2]))
+            pair = (int(round(h[base + 1] * 65535)), int(round(h[base + 2] * 65535)))
             key, value = self.reverse.get(pair, ("unknown", "unknown"))
             out.append(
                 UItem(
