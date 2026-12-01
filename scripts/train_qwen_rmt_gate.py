@@ -300,6 +300,14 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
+
+    # Always save the final model for downstream evaluation.
+    save = Path(args.save_dir)
+    save.mkdir(parents=True, exist_ok=True)
+    torch.save({"state_dict": model.state_dict(), "memory": args.memory, "slots": args.slots}, save / "adapter.pt")
+    tok.save_pretrained(str(save))
+    print(f"saved to {save}")
+
     return 0
 
 
