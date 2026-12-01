@@ -58,3 +58,25 @@ Transformer /
 MEMORYLLM）有現成方法，且直接解我們卡住的 B1，讓 B3 的跨模型續命第一次可被測試。
 
 用户裁決 D1-D5 後執行（PENDING_DECISIONS）。本文件是方向，不默默開工。
+
+## 5. B1 最小突破已實作（2026-12-01）
+
+`ai/core/tiered_state.py`（LAYER:
+state-container，只 stdlib+numpy+core_state）：
+
+- 近期 16 精細槽存 hash(key,value) + provenance bits；
+- 超出 16 的舊項累積進 64 維壓縮區（Compressive Transformer 概念）；
+- **無固定 universe**——任何未見過的 value 都能 hash 編碼（修 state_adapter 的「未知值略過」缺陷）；codebook 隨 encode 成長，像 tokenizer 是容器規格。
+
+跑前兩項（`tests/ai/test_tiered_state.py` 4 條）：
+
+- 未見過的 value round-trip ✅
+- 不同 native 格式（dim 192/320、weights_hash 不同）解回同一組 item ✅
+- provenance 保留、壓縮區不報錯 ✅
+
+38 測試（含既有 state_adapter/ustate/rollback/core_state）+ 分層 gate + fact
+gates 全過。這解了章程 §18 的「容器撐不起跨模型測試」前置瓶頸——下一步才第一次能真正測「換模型後 u-state 能否被不同引擎使用」。
+
+**沒有做**：B2 模型可讀性（read
+gate/LRT 已試失敗）、B3 行為連續（需先有 B1）。分數不變：core 0.00 / adapted
+4.94 / system 6.41。
