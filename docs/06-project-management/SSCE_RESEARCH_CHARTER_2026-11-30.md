@@ -379,3 +379,23 @@ max_gen 128 + 去 think 前導（`personality_storage_v3.json`）：
 **人格測試的有效結論只有一條**：固定少值、高頻精確查找的資料，dict 查找 8/8 零成本是正確歸屬；不必放進模型（state 或 prompt 都打折）。
 
 分數不變。接下來依用户要求開始全面審計（EXPERIMENT_AUDIT_PLAN）。
+
+## 18. 「真跨模型」實驗的現實限制（2026-12-01，不冒充成果）
+
+用户要求「你決定並繼續，不要跑偏」。我嘗試 `probe_true_cross_model.py`
+用真 GRUCore + QwenRMT 讀同一 u-state，但結果 GRU 8/30（≈random 3選1）、Qwen
+bound 0/8，**不作結論**：GRU reader 只 200 步/3 pair/8
+token 太粗糙，而且更根本的限制是——
+
+`state_adapter`
+用 16 固定槽 + 共享 universe（`NativeFormat`/`UStateAdapter`），未知 key/value 直接略過（章程 §12.2 已記）。所以：
+
+- 測「未見過的 identity/duty 值」→ 根本編不進 state，不是模型讀不出
+- 測「已知 4key×4value」→ 就是 `cross_model_reader`
+  已做的 30/30 序列化讀出，不是真泛化
+
+**判斷**：在現有容器規格下，「真跨模型個體延續」無法被有效測試——瓶頸在容器容量/詞彙，不是模型的認知連續性。要測必須先擴充容器（可變長或 hash 定址、不需共享 universe），那是新機制開発，不是 probe 調整。
+
+我**不把 8/30 寫進任何結論、不加 manifest、不當成果**。這支 probe 保留為「已知限制的措施」痕跡。D2（state 是否投入）的答案因此更清楚：現有 16 槽容器撐不起「人格/身份/職務」的通用跨模型延續，需先扩容器或接受限制——仍屬 PENDING_DECISIONS，由使用者裁決。
+
+分數不變：core 0.00 / adapted 4.94 / system 6.41。
