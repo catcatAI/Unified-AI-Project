@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from ai.core import tiered_state
 from ai.core.core_state import CoreState
-from ai.core.tiered_state import TieredAdapter, TieredFormat, TieredStateError
+from ai.core.tiered_state import (
+    CODEBOOK_FILENAME,
+    TieredAdapter,
+    TieredFormat,
+    TieredStateError,
+)
 from ai.core.ustate import UItem, UState
 
 
@@ -86,6 +94,76 @@ def test_equal_sets_encode_identically_regardless_of_insertion_order():
         backward.put("recall", UItem(f"k{n}", f"v{n}", source="inferred", confidence=0.5))
     ad = TieredAdapter(fmt, forward.recoverable_items())
     assert ad.state_digest(ad.encode(forward)) == ad.state_digest(ad.encode(backward))
+
+
+def _container(fmt, u):
+    ad = TieredAdapter(fmt)
+    return ad, ad.encode(u)
+
+
+def test_codebook_travels_with_the_container(tmp_path):
+    """A fresh adapter reading the directory must decode exactly (no shared object)."""
+    u = _make_u(unseen=True)
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    writer, native = _container(fmt, u)
+    writer.save(tmp_path, native)
+
+    reader, loaded = TieredAdapter.open(tmp_path)  # no recoverable list, no shared state
+    got = {(i.key, i.value) for i in reader.decode(loaded)}
+    assert got == {(i.key, i.value) for i in u.recoverable_items()}
+    assert reader.state_digest(loaded) == writer.state_digest(native)
+
+
+def test_codebook_checksum_rejects_tampering(tmp_path):
+    u = _make_u(unseen=True)
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    writer, native = _container(fmt, u)
+    writer.save(tmp_path, native)
+
+    payload = json.loads((tmp_path / CODEBOOK_FILENAME).read_text(encoding="utf-8"))
+    payload["entries"].append(["injected", "value"])  # checksum no longer matches
+    (tmp_path / CODEBOOK_FILENAME).write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(TieredStateError, match="checksum"):
+        TieredAdapter.open(tmp_path)
+
+
+def test_missing_codebook_is_an_error(tmp_path):
+    u = _make_u()
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    writer, native = _container(fmt, u)
+    native.save(tmp_path)  # state only, no codebook
+    with pytest.raises(TieredStateError, match="codebook"):
+        TieredAdapter.open(tmp_path)
+
+
+def test_codebook_version_mismatch_refuses_to_decode(tmp_path):
+    u = _make_u()
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    writer, native = _container(fmt, u)
+    writer.save(tmp_path, native)
+
+    payload = writer.export_codebook()
+    payload["codebook_version"] = 99
+    with pytest.raises(TieredStateError, match="codebook_version"):
+        TieredAdapter.from_codebook(payload)
+
+
+def test_pair_hash_collision_is_never_silently_resolved(monkeypatch):
+    """Two different pairs on one hash used to decode as each other."""
+    monkeypatch.setattr(tiered_state, "_hash_pair", lambda key, value: (1234, 4321))
+    u = UState(identity={"name": "Angela"})
+    u.put("duties", UItem("inventory", "every Friday", source="user"))
+    u.put("commitments", UItem("check_stock", "Fridays", source="user"))
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    ad = TieredAdapter(fmt, u.recoverable_items())
+    native = ad.encode(u)
+    with pytest.raises(TieredStateError, match="collision"):
+        ad.decode(native)
+    lenient = ad.decode(native, strict=False)
+    assert any(i.source == "container:collision" for i in lenient)
+    assert all(
+        i.contradiction for i in lenient if i.source == "container:collision"
+    )
 
 
 def test_unknown_hash_raises_instead_of_inventing_items():

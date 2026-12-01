@@ -573,3 +573,44 @@ k=8 的四格（兩規則 × 兩 seed）：
 2. k=16+ 的牆 = 控制器路由能力 — 非写入規則可修復
 3. Rebind 模式在控制器模式下不具判別力（所有規則皆 1.000）
 4. Token 模式提供容量測量（additive k*=4/16/32/≥32，delta 4/4/32/≥32）
+
+## 13. 容器可攜性與 hash 碰撞修正（2026-12-01 補記）
+
+背景：外部審查指出 Tiered State 的 codebook 只活在 `TieredAdapter` 實例內，
+tensor 交給新模型／新程序時無法還原。查證後確認，而且同一個地方還有一個
+**沒被任何分數暴露的缺陷**。
+
+### 13.1 兩個缺陷
+
+| 缺陷 | 舊行為 | 影響 |
+|---|---|---|
+| codebook 不隨狀態走 | `reverse` 是 adapter 的私有 dict；新實例解碼一律 `TieredStateError` | 容器只能在「原程式實例」內 round-trip，違反跨模型／跨程序目標 |
+| pair hash 碰撞被靜默合一 | `reverse[hv] = pair` 直接覆蓋前一個 pair | 解碼回傳**錯誤的 key/value 且看起來確定**，比報錯更危險 |
+
+### 13.2 修正
+
+- **codebook 可匯出／匯入**：`export_codebook()` / `from_codebook()`，
+  `codebook_version=1`、format 綁定 `model_kind`/`weights_hash`/`dim`、
+  `sha256:` checksum；版本或 checksum 不符直接拒收，不做隱性遷移。
+- **容器目錄化**：`TieredAdapter.save(dir, state)` 寫
+  `meta.json` + `tensors.npz` + `codebook.json`（原子替換）；
+  `TieredAdapter.open(dir)` 由目錄重建 adapter 與 state，無需原物件。
+- **碰撞保留候選**：`reverse` 改為 `hv -> [pair, ...]`；`decode` 遇多候選
+  時 `strict=True` 拋 `TieredStateError`，`strict=False` 回
+  `source="container:collision"`（`contradiction=True`、confidence 0.25），
+  不再假裝確定。
+
+### 13.3 驗證
+
+`tests/ai/test_tiered_state.py`：**12 passed**（新增 5 條：codebook 隨容器
+走、checksum 擋竄改、缺 codebook 報錯、版本不符拒讀、碰撞不靜默解）。
+`flake8` 0。相關套件 `tiered_state + slot_memory_core + state_lab +
+state_binding + qwen_rmt_slot_write` 共 **79 passed**。
+
+### 13.4 仍未解（不要混淆成已解決）
+
+- hash 單向 → **tensor 本身仍不含語意**；現在的可攜性是「目錄級」，
+  不是「tensor 單獨」。要讓 tensor 自帶語意，得換表示（學到的 codebook／
+  向量量化），不是加欄位。
+- 未見組合的跨模型讀取仍 0/30（`tiered_gru_readout.json`，chance 0.25）：
+  容器把資料放到手上，模型還讀不出組合關係。

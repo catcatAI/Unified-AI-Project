@@ -49,9 +49,11 @@ Pre-registered (before running any probe):
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 
@@ -61,6 +63,8 @@ from ai.core.ustate import UItem, UState
 FINE_SLOTS = 16  # recent items: exact (key,value) via stable hash
 COMPRESSED_DIM = 64  # older items merged: approximate (sum of hashes)
 PER_SLOT = 8  # [has, hash_hi, hash_lo, conf, confirmed, inferred, contra, rev]
+CODEBOOK_VERSION = 1  # bump only with an explicit migration
+CODEBOOK_FILENAME = "codebook.json"  # travels next to meta.json / tensors.npz
 
 
 class TieredStateError(ValueError):
@@ -78,6 +82,18 @@ def _hash_key(key: str) -> int:
     """Stable 0..65535 key hash, used for *placement* (content addressing)."""
     h = hashlib.sha256(key.encode("utf-8")).digest()
     return int.from_bytes(h[:4], "big") % 65536
+
+
+def _canonical_json(payload: Mapping[str, Any]) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
+
+
+def _codebook_checksum(payload: Mapping[str, Any]) -> str:
+    """`sha256:<hex>` over the codebook body (everything except the checksum)."""
+    body = {key: value for key, value in payload.items() if key != "checksum"}
+    return "sha256:" + hashlib.sha256(_canonical_json(body)).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -101,7 +117,10 @@ class TieredAdapter:
         # GROWS on encode: any (key,value) written into this container becomes
         # decodable. Unknown values are NOT dropped (the old adapter's flaw).
         self.codebook: Dict[Tuple[str, str], Tuple[int, int]] = {}
-        self.reverse: Dict[Tuple[int, int], Tuple[str, str]] = {}
+        # A 16-bit pair hash CAN collide. Keeping one pair per hash silently
+        # made the other decode as it, i.e. wrong data with a certain-looking
+        # answer, so every hash keeps its full candidate list.
+        self.reverse: Dict[Tuple[int, int], List[Tuple[str, str]]] = {}
         for i in recoverable or []:
             self._register(i.key, i.value)
 
@@ -110,7 +129,7 @@ class TieredAdapter:
         if pair not in self.codebook:
             hv = _hash_pair(key, value)
             self.codebook[pair] = hv
-            self.reverse[hv] = pair
+            self.reverse.setdefault(hv, []).append(pair)
         return self.codebook[pair]
 
     @staticmethod
@@ -229,9 +248,27 @@ class TieredAdapter:
         out: List[UItem] = []
         exact: set = set()
         unresolved: List[Tuple[int, int]] = []
+        collisions: List[Tuple[int, int]] = []
         for pair, record in self._fine_pairs(h):
             exact.add(pair)
-            if pair not in self.reverse:
+            candidates = self.reverse.get(pair, [])
+            if len(candidates) > 1:
+                collisions.append(pair)
+                if strict:
+                    continue
+                out.append(
+                    UItem(
+                        f"collision:{pair[0]}:{pair[1]}",
+                        "",
+                        source="container:collision",
+                        confidence=0.25,
+                        model_inferred=True,
+                        contradiction=True,
+                        revision=int(round(record[7])),
+                    )
+                )
+                continue
+            if not candidates:
                 unresolved.append(pair)
                 if strict:
                     continue
@@ -246,7 +283,7 @@ class TieredAdapter:
                     )
                 )
                 continue
-            key, value = self.reverse[pair]
+            key, value = candidates[0]
             out.append(
                 UItem(
                     key,
@@ -258,6 +295,11 @@ class TieredAdapter:
                     contradiction=bool(record[6] > 0.5),
                     revision=int(round(record[7])),
                 )
+            )
+        if collisions and strict:
+            raise TieredStateError(
+                f"{len(collisions)} fine slot(s) carry a hash with more than one "
+                "candidate (pair-hash collision); refusing to assert which one is right"
             )
         if unresolved and strict:
             raise TieredStateError(
@@ -278,15 +320,133 @@ class TieredAdapter:
                 )
         return out
 
+    # -- codebook persistence -------------------------------------------------
+
+    def export_codebook(self) -> Dict[str, Any]:
+        """Portable codebook: version + format binding + checksum.
+
+        Without this the tensor alone is undecodable outside the process that
+        wrote it (the hash is one-way), which is exactly the container
+        portability the design promises.
+        """
+        payload: Dict[str, Any] = {
+            "codebook_version": CODEBOOK_VERSION,
+            "format": {
+                "name": self.fmt.name,
+                "model_kind": self.fmt.model_kind,
+                "weights_hash": self.fmt.weights_hash,
+                "dim": self.fmt.dim,
+            },
+            "entries": [[key, value] for key, value in sorted(self.codebook)],
+        }
+        payload["checksum"] = _codebook_checksum(payload)
+        return payload
+
+    @classmethod
+    def from_codebook(cls, payload: Mapping[str, Any]) -> "TieredAdapter":
+        """Rebuild an adapter from :meth:`export_codebook` output (fresh process)."""
+        _validate_codebook(payload)
+        try:
+            fmt = TieredFormat(**dict(payload["format"]))
+        except (TypeError, ValueError) as exc:
+            raise TieredStateError(f"codebook carries an unusable format: {exc}") from exc
+        adapter = cls(fmt)
+        for entry in payload["entries"]:
+            adapter._register(entry[0], entry[1])
+        return adapter
+
+    def save(self, directory: "Path | str", state: CoreState) -> Path:
+        """Write `meta.json` + `tensors.npz` + `codebook.json` into one directory."""
+        if state.model_kind != self.fmt.model_kind:
+            raise TieredStateError("state model_kind does not match this container")
+        if state.weights_hash != self.fmt.weights_hash:
+            raise TieredStateError(
+                "state weights_hash does not match this container; the codebook "
+                "would be bound to different weights"
+            )
+        target = Path(directory)
+        state.save(target)
+        data = json.dumps(
+            self.export_codebook(), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        tmp = target / (CODEBOOK_FILENAME + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(target / CODEBOOK_FILENAME)
+        return target
+
+    @classmethod
+    def open(
+        cls,
+        directory: "Path | str",
+        *,
+        expected_weights_hash: str | None = None,
+    ) -> Tuple["TieredAdapter", CoreState]:
+        """Load a container directory written by :meth:`save`, codebook included."""
+        target = Path(directory)
+        path = target / CODEBOOK_FILENAME
+        if not path.is_file():
+            raise TieredStateError(
+                f"missing {CODEBOOK_FILENAME} in {target}; a tensor without its "
+                "codebook cannot be decoded"
+            )
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise TieredStateError(f"unreadable {CODEBOOK_FILENAME}: {exc}") from exc
+        adapter = cls.from_codebook(payload)
+        if expected_weights_hash is not None:
+            if expected_weights_hash != adapter.fmt.weights_hash:
+                raise TieredStateError(
+                    "container is bound to different weights; refusing to reuse its "
+                    "codebook (migrate explicitly instead)"
+                )
+        state = CoreState.load(target, expected_weights_hash=adapter.fmt.weights_hash)
+        return adapter, state
+
     def state_digest(self, state: CoreState) -> str:
         """Digest of the encoded tensor — equal item sets must give equal digests."""
         h = np.asarray(state.tensors["h"])
         return hashlib.sha256(h.round(6).tobytes()).hexdigest()
 
 
+def _validate_codebook(payload: Mapping[str, Any]) -> None:
+    """Reject a codebook that is incomplete, tampered, or a unknown version."""
+    if not isinstance(payload, Mapping):
+        raise TieredStateError("codebook must be an object")
+    required = {"codebook_version", "format", "entries", "checksum"}
+    if set(payload) != required:
+        raise TieredStateError(
+            f"codebook keys must be exactly {sorted(required)}, got {sorted(payload)}"
+        )
+    if payload["codebook_version"] != CODEBOOK_VERSION:
+        raise TieredStateError(
+            f"unsupported codebook_version {payload['codebook_version']!r}; "
+            f"this build reads version {CODEBOOK_VERSION} — migrate explicitly"
+        )
+    if _codebook_checksum(payload) != payload["checksum"]:
+        raise TieredStateError(
+            "codebook checksum mismatch (truncated or tampered); refusing to decode"
+        )
+    fmt = payload["format"]
+    if not isinstance(fmt, Mapping) or set(fmt) != {"name", "model_kind", "weights_hash", "dim"}:
+        raise TieredStateError("codebook format block is incomplete")
+    entries = payload["entries"]
+    if not isinstance(entries, list):
+        raise TieredStateError("codebook entries must be a list")
+    for entry in entries:
+        if (
+            not isinstance(entry, list)
+            or len(entry) != 2
+            or not all(isinstance(part, str) for part in entry)
+        ):
+            raise TieredStateError("each codebook entry must be a [key, value] pair of strings")
+
+
 __all__ = [
     "FINE_SLOTS",
     "COMPRESSED_DIM",
+    "CODEBOOK_FILENAME",
+    "CODEBOOK_VERSION",
     "TieredFormat",
     "TieredAdapter",
     "TieredStateError",

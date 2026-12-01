@@ -12,7 +12,7 @@
       "id": "multi-fact-coexistence-r4",
       "title": "多筆共存 R4 未達門檻",
       "principal": "SSCE 狀態演化",
-      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。state_lab（2026-12-01）定出上限：k=4 的槽式存儲在 d=8/16/32/96 皆 1.000，k* = 槽數（8槽 k=16→0.532、k=32→0.271），additive k*≈d；rebind 只有 delta（1.000）與命中覆寫（1.000）存活，additive 0.516–0.561 → 6/30 不能用「槽不夠」解釋。成因已分離成兩個不同的寫入缺陷（見 state-lab-write-rule）：SlotMemoryCore 每次寫入衰減所有槽再攤到所有槽（同一控制器換成單槽覆寫即由 k=8 0.231 升到 0.963）；Qwen RMT 是 32 個固定位置每輪整塊重壓縮（new_state=mem_write(hs[32+n:])），需要 LM 之外的定址帳本。",
+      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。state_lab（2026-12-01）定出上限：k=4 的槽式存儲在 d=8/16/32/96 皆 1.000，k* = 槽數（8槽 k=16→0.532、k=32→0.271），additive k*≈d；rebind 只有 delta（1.000）與命中覆寫（1.000）存活，additive 0.516–0.561 → 6/30 不能用「槽不夠」解釋。成因已分離成兩個不同的寫入缺陷（見 state-lab-write-rule）：SlotMemoryCore 每次寫入衰減所有槽再攤到所有槽（同一控制器換成單槽覆寫即由 k=8 0.231 升到 0.963）；Qwen RMT 是 32 個固定位置每輪整塊重壓縮（new_state=mem_write(hs[32+n:])），需要 LM 之外的定址帳本。2026-12-01 晚：QwenRMT 分槽寫入（slots=4，同起點、同 200 步）把 R2 11→27、R4 4→25，但 CORR 7→1/30、R4 集合外 1→14/30，預登記第三條（集合外要降）未通過，故只以 HF 實驗檔保存（docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md）。",
       "evidence": "data/intelligence_reports/bm25_mirror.json",
       "why_open": "state 更新幅度平均（cos 0.90 累加式），32 slot 沒學會對應不同 fact；LRT 最小版也沒解決（R4 5/30）。",
       "done_when": "python scripts/probe_state_accumulation.py --adapter <candidate> --samples 30 的 R4 >= 12/30 且 R1 >= 24/30 且集合外答案 <= 3/30",
@@ -96,6 +96,16 @@
       "evidence": "docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md",
       "why_open": "R4 6/30 的成因從未分離成「模型大小／state 大小／寫規則／讀規則／暴露次數」；本階梯只換寫規則，把容量與 rebind 分開量，並指出 additive 寫入在 rebind 掉一半。",
       "done_when": "python scripts/state_lab.py --binding token --pairs 4,16,32 --widths 8,16,32,96 --seeds 2 的 additive 在 d=32 的 k=32 recall >= 0.90，且 python scripts/state_lab.py --binding token --rebind --pairs 16 --widths 16 --seeds 2 的 additive recall < 0.70、delta recall >= 0.90",
+      "priority": "main"
+    },
+    {
+      "id": "container-codebook-portability",
+      "title": "容器 codebook 不隨 tensor 走：跨程序可攜性與 hash 碰撞",
+      "principal": "SSCE 狀態容器（實驗 B）",
+      "current": "tiered_state 的 reverse codebook 原本只存在 TieredAdapter 實例內，把 tensor 交給新程序／新模型時 hash 無法還原（decode 預設拋 TieredStateError，strict=False 只回 unknown:*）。另有一個未暴露的缺陷：pair hash 碰撞時 reverse[hv] 被覆蓋，解碼會回傳錯誤的 key/value 卻看起來確定。2026-12-01 修正：codebook 可匯出（codebook_version=1、format 綁定 model_kind/weights_hash/dim、sha256 checksum），TieredAdapter.save()/open() 把 codebook.json 與 meta.json/tensors.npz 寫進同一個容器目錄；碰撞保留候選清單，strict 拋錯、寬鬆模式回 container:collision（contradiction=True）。tests/ai/test_tiered_state.py 12 passed。仍未解：hash 是單向的，tensor 本身不含語意；in-tensor codebook／語意化表示、未見組合的跨模型讀取仍失敗（tiered_gru_readout.json：seen 30/30、unseen 0/30 vs chance 0.25）。",
+      "evidence": "data/intelligence_reports/tiered_gru_readout.json",
+      "why_open": "容器要能脫離原程式實例存活；目前做到的是「目錄級可攜」（tensor＋codebook 一起走），不是「tensor 單獨可攜」。",
+      "done_when": "./.venv/bin/python -m pytest tests/ai/test_tiered_state.py 全過，且 scripts/probe_tiered_gru_readout.py 的 unseen_rate >= 0.75（目前 0.0）",
       "priority": "main"
     }
   ]
