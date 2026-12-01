@@ -79,16 +79,6 @@
       "priority": "main"
     },
     {
-      "id": "experiment-audit",
-      "title": "全面審計歷史實驗的量測有效性",
-      "principal": "研究紀律",
-      "current": "審計完成 (EXPERIMENT_AUDIT_RESULTS_2026-12-01.md)：P0 21 份全部判定；2 份 VOID（duty_day_smoke 不公平、slot_utilization 誤名，皆已被取代且結論撤回），其餘有效。",
-      "evidence": "docs/06-project-management/EXPERIMENT_AUDIT_RESULTS_2026-12-01.md",
-      "why_open": "人格測試連續三次因對照臂量測缺陷而下錯結論；其他被當成決策依據的報告未系統性核對。",
-      "done_when": "python scripts/check_experiment_audit.py：EXPERIMENT_AUDIT_RESULTS_2026-12-01.md 存在且 P0 報告全部有 OK/作廢/重跑判定，且 SSCE 章程一句話現況含審計完成日期",
-      "priority": "main"
-    },
-    {
       "id": "container-codebook-portability",
       "title": "容器 codebook 不隨 tensor 走：跨程序可攜性與 hash 碰撞",
       "principal": "SSCE 狀態容器（實驗 B）",

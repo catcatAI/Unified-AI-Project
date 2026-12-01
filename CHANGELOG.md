@@ -15,6 +15,8 @@ and this project adheres to
 
 ### Added
 
+- **實驗審計完成（experiment-audit）**（2026-12-01）：P0 21 份歷史實驗報告量測有效性全部判定（19 份 OK、2 份 VOID 且結論已撤回），見 `docs/06-project-management/EXPERIMENT_AUDIT_RESULTS_2026-12-01.md`。新增 `scripts/check_experiment_audit.py` 機械門禁，三項 done_when 條件皆通過。任務已從 `scripts/open_research_tasks.json` 移除。
+
 - **狀態寫入規則容量階梯完成（state-lab-write-rule）**（2026-12-01）：`state_lab` 從 0 開始量到寫入規則決定容量與 rebind。additive 在 d=32/k=32 recall 0.989 ≥ 0.90；rebind 模式下 additive 0.517 < 0.70、delta 1.000 ≥ 0.90；slots_hard（單槽定址＋命中覆寫）k=8 recall 0.963。同一規則已接進生產類 `SlotMemoryCore.write_rule="content"`（預設 blend、參數不變、逐位元不變），17 項行為測試通過。端到端分數未動（瓶頸在訓練/解碼而非寫規則）。詳見 `docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md`。任務已從 `scripts/open_research_tasks.json` 移除。
 
 - **每個 key 的最後使用時間（路線圖 §70）**（2026-11-12）：§69 判定遺忘缺的是「多久沒用到」這個訊號，本輪補上。`GARDENEngine`

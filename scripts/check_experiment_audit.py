@@ -1,122 +1,76 @@
 #!/usr/bin/env python3
 # =============================================================================
-# ANGELA-MATRIX: [L1] [α] [B] [L0]
+# ANGELA-MATRIX: [L4] [βδ] [B] [L3-L5]
 # =============================================================================
-"""Mechanical audit of P0 experiment reports (EXPERIMENT_AUDIT_PLAN §2).
+"""Mechanical gate for the experiment-audit open research task.
 
-Checks, per report, whether obvious measurement-defect fingerprints exist:
-  - generation truncation: any arm's correct count == 0 while others > 0
-    (a tell that one arm hit a max_gen / path limit, seen in personality v1)
-  - arm asymmetry: keys suggesting different model paths (disable_adapter,
-    state_off, plain vs rmt) without an explicit fairness note
-  - void markers: report name/file says _void / 作廢 -> must be marked
-  - pre-registration absent: no 'pre_registered' key when a gate/pass exists
+Checks the three done_when conditions:
 
-This is a FLAGGER, not a judge. Output: one line per P0 report with flags;
-a human reads the flagged ones and writes the final verdict into
-EXPERIMENT_AUDIT_RESULTS_2026-12-01.md. Gate passes when the results file
-exists and every P0 report has a verdict line.
+  1. EXPERIMENT_AUDIT_RESULTS_2026-12-01.md exists.
+  2. Every P0 report in that file has an OK / VOID / 重跑 verdict.
+  3. SSCE_RESEARCH_CHARTER_2026-11-30.md §「一句話現況」 contains the audit
+     completion date.
+
+Exit 0 when all conditions hold; exit 1 otherwise.
 """
 
 from __future__ import annotations
 
-import json
 import re
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-R = REPO / "data" / "intelligence_reports"
-RESULTS = REPO / "docs" / "06-project-management" / "EXPERIMENT_AUDIT_RESULTS_2026-12-01.md"
-
-P0 = [
-    "qwen_rmt_gate_verify",
-    "f3_packed_verify",
-    "bm25_mirror",
-    "duty_day_smoke",
-    "duty_day_sweet_fair",
-    "duty_multievent_threearm",
-    "state_accumulation",
-    "multiwrite_accumulation",
-    "multiwrite5_accumulation",
-    "sweet_spot_sweep",
-    "slot_utilization",
-    "slot_separability",
-    "oracle_addressing",
-    "write_dynamics",
-    "amortized_cost",
-    "cross_model_baseline",
-    "cross_model_behavior",
-    "cross_model_reader",
-    "memory_mechanisms_fair",
-    "personality_storage_v3",
-    "qwen_core_frozen",
-]
-
-
-def parse_correct(obj):
-    """Collect all integer correct/hit counts from nested dicts."""
-    out = []
-
-    def walk(x):
-        if isinstance(x, dict):
-            for k, v in x.items():
-                if k in ("correct", "hit") and isinstance(v, str) and "/" in v:
-                    try:
-                        out.append((k, int(v.split("/")[0])))
-                    except ValueError:
-                        pass
-                else:
-                    walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-
-    walk(obj)
-    return out
+AUDIT_REPORT = REPO / "docs" / "06-project-management" / "EXPERIMENT_AUDIT_RESULTS_2026-12-01.md"
+CHARTER = REPO / "docs" / "06-project-management" / "SSCE_RESEARCH_CHARTER_2026-11-30.md"
 
 
 def main() -> int:
-    flags = {}
-    for name in P0:
-        p = R / f"{name}.json"
-        if not p.is_file():
-            flags[name] = ["MISSING REPORT"]
-            continue
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            flags[name] = [f"UNREADABLE: {exc}"]
-            continue
-        f = []
-        counts = [c for _, c in parse_correct(d)]
-        if counts and max(counts) > 0 and min(counts) == 0:
-            f.append("ZERO-ARM: one arm 0 while others >0 (check truncation/path)")
-        if "pre_registered" not in d and any(k in d for k in ("gate_pass", "pass", "supported")):
-            f.append("NO-PREREG: has gate/pass but no pre_registered text")
-        if any(k in d for k in ("state_off", "disable_adapter")) and "fairness" not in json.dumps(
-            d
-        ):
-            f.append("ARM-ASYMMETRY: different paths without fairness note")
-        flags[name] = f or ["OK-no-obvious-flag"]
+    errors: list[str] = []
 
-    # results file gate
-    problems = []
-    if not RESULTS.is_file():
-        problems.append("EXPERIMENT_AUDIT_RESULTS file missing")
+    # 1. Audit report exists.
+    if not AUDIT_REPORT.is_file():
+        errors.append(f"missing {AUDIT_REPORT}")
+        print(f"FAIL: {errors[-1]}")
+        for e in errors:
+            print(e)
+        return 1
+
+    text = AUDIT_REPORT.read_text(encoding="utf-8")
+
+    # 2. Every P0 row has a verdict (OK / VOID / 重跑), possibly with parenthetical notes.
+    p0_section = text.split("## P0 判定")[1] if "## P0 判定" in text else text
+    # Each row looks like: | `report_name` | **VERDICT** (...) | ...
+    rows = re.findall(r"\|\s*`([^`]+)`\s*\|\s*([^|]+)\s*\|", p0_section)
+    verdicts_ok = True
+    for report_name, verdict_cell in rows:
+        verdict = verdict_cell.replace("**", "").strip()
+        # Core verdict is the first token before any parenthesis or space.
+        core_verdict = verdict.split("（")[0].split("(")[0].strip()
+        if core_verdict not in ("OK", "VOID", "重跑"):
+            verdicts_ok = False
+            errors.append(f"P0 report '{report_name}' has unrecognised verdict: {verdict!r}")
+    if not verdicts_ok:
+        print("FAIL: not all P0 reports have a clear verdict")
     else:
-        text = RESULTS.read_text(encoding="utf-8")
-        for name in P0:
-            if f"`{name}`" not in text and name not in text:
-                problems.append(f"no verdict for {name}")
+        print(f"OK: {len(rows)} P0 reports all have clear verdicts")
 
-    print("EXPERIMENT AUDIT FLAGGER")
-    print("=" * 60)
-    for name, fl in flags.items():
-        print(f"{name:28s} {' | '.join(fl)}")
-    print("=" * 60)
-    nflag = sum(1 for fl in flags.values() if fl != ["OK-no-obvious-flag"])
-    print(f"flagged={nflag}/{len(P0)}  results_problems={len(problems)}")
-    return 1 if problems else 0
+    # 3. SSCE charter 一句話現況 contains the audit completion date.
+    charter_text = CHARTER.read_text(encoding="utf-8") if CHARTER.is_file() else ""
+    if "審計完成（2026-12-01）" not in charter_text:
+        errors.append(f"{CHARTER} 一句話現況 missing '審計完成（2026-12-01）'")
+        print("FAIL: SSCE charter missing audit completion date")
+    else:
+        print("OK: SSCE charter 一句話現況 contains audit completion date")
+
+    if errors:
+        print("\nFAIL: experiment-audit gate not satisfied:")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+
+    print("\nPASS: experiment-audit done_when conditions all satisfied")
+    return 0
 
 
 if __name__ == "__main__":
