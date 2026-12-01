@@ -48,14 +48,22 @@ class GatedQwenRMT(QwenRMT):
         super().__init__(base, memory)
         if int(slots) < 1:
             raise ValueError(f"slots must be >= 1, got {slots!r}")
-        # slots > 1 = non-decaying write: each write replaces ONE slot, so facts
-        # written into earlier slots stay readable. Write-rule result
-        # (STATE_LAB_RESULTS_2026-12-01): a rule that decays every key loses
-        # capacity (0 at k=8), a per-slot overwrite keeps it (8 at k=8).
-        # slots = 1 reproduces the historical adapter bit-for-bit.
+        # slots > 1 = per-slot write with content addressing + hit overwrite.
+        # Write-rule result (STATE_LAB_RESULTS_2026-12-01): a rule that decays
+        # every key loses capacity (0 at k=8), a per-slot overwrite keeps it
+        # (8 at k=8). slots = 1 reproduces the historical adapter bit-for-bit.
         self.slots = int(slots)
         d = base.config.hidden_size
         self.mem_gate = nn.Linear(d, 1, bias=True)  # sigmoid scalar per sample
+        # Content-addressing key projection: maps the write block's hidden
+        # states to a per-slot key used for hit detection.
+        self.slot_key_proj = nn.Linear(d, d, bias=False)
+        # Per-slot keys and LRU counters, stored as buffers (no-grad updates).
+        self.register_buffer("slot_keys", torch.zeros(slots, d))
+        self.register_buffer("slot_lru", torch.zeros(slots, dtype=torch.long))
+        # Cosine threshold for content-address hit (tuned on state_lab: 0.9
+        # keeps distinct keys in distinct slots).
+        self.content_addr_tau = 0.9
         self._write_count = 0
 
     def forward(
@@ -96,14 +104,36 @@ class GatedQwenRMT(QwenRMT):
         if self.slots == 1:
             new_state = written
         else:
-            # Deterministic round-robin address: no learned addressing, each
-            # write owns a slot, earlier slots are not scaled or decayed.
-            index = self._write_count % self.slots
-            self._write_count += 1
-            # store the ungated write into its own slot: the gate shapes
-            # reading only, so it must not rescale (decay) the other slots
-            bank = bank.clone()
-            bank[:, index] = written
+            # Content addressing + hit overwrite + LRU eviction:
+            # compute a key for this write, find the matching slot (cos >= tau),
+            # else first empty slot, else LRU slot. Overwrite that slot in place.
+            write_block = hs[:, read_len + n :, :]  # [b, m, d]
+            write_key = self.slot_key_proj(write_block.mean(dim=1))  # [b, d]
+
+            bank = bank.clone()  # [b, slots, m, d]
+            with torch.no_grad():
+                wk = torch.nn.functional.normalize(write_key, dim=-1)  # [b, d]
+                sk = torch.nn.functional.normalize(self.slot_keys, dim=-1)  # [slots, d]
+                cos = torch.matmul(wk, sk.t())  # [b, slots]
+                slot_norms = self.slot_keys.norm(dim=-1)  # [slots]
+
+                for i in range(b):
+                    c = cos[i]
+                    best_idx = int(c.argmax())
+                    best_cos = float(c[best_idx])
+
+                    if best_cos >= self.content_addr_tau:
+                        index = best_idx  # hit: overwrite matching slot
+                    elif (slot_norms == 0).any():
+                        index = int((slot_norms == 0).nonzero()[0])  # empty slot
+                    else:
+                        index = int(self.slot_lru.argmin())  # full: LRU evict
+
+                    bank[i, index] = written[i]
+                    self.slot_keys[index] = write_key[i].detach()
+                    self.slot_lru[:] += 1
+                    self.slot_lru[index] = 0
+
             new_state = bank.reshape(b, read_len, -1)
         logits = self.base.lm_head(hs[:, read_len : read_len + n, :])
         if return_hs:
