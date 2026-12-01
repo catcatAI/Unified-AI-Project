@@ -15,6 +15,8 @@ and this project adheres to
 
 ### Added
 
+- **狀態寫入規則容量階梯完成（state-lab-write-rule）**（2026-12-01）：`state_lab` 從 0 開始量到寫入規則決定容量與 rebind。additive 在 d=32/k=32 recall 0.989 ≥ 0.90；rebind 模式下 additive 0.517 < 0.70、delta 1.000 ≥ 0.90；slots_hard（單槽定址＋命中覆寫）k=8 recall 0.963。同一規則已接進生產類 `SlotMemoryCore.write_rule="content"`（預設 blend、參數不變、逐位元不變），17 項行為測試通過。端到端分數未動（瓶頸在訓練/解碼而非寫規則）。詳見 `docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md`。任務已從 `scripts/open_research_tasks.json` 移除。
+
 - **每個 key 的最後使用時間（路線圖 §70）**（2026-11-12）：§69 判定遺忘缺的是「多久沒用到」這個訊號，本輪補上。`GARDENEngine`
   新增 `_key_last_used` / `_use_ticks` / `_note_key_use()` /
   `key_age()`：寫入時蓋 cue 與 target 兩邊、讀取時蓋輸入鍵與讀出前 3 名，`_KEY_USE_BUDGET = 4096`
