@@ -69,16 +69,6 @@
       "priority": "candidate"
     },
     {
-      "id": "state-governance-u-state",
-      "title": "u-state 治理欄位尚未接進生態",
-      "principal": "SSCE 狀態演化",
-      "current": "UState 已定義 source/confidence/contradiction/superseded 且 34 測試過；但尚未接進 chat/taught_facts/duty probe 的實際路徑。",
-      "evidence": "tests/ai/test_ustate.py",
-      "why_open": "目前是獨立模組，沒有驗證『矛盾標記真的阻止錯誤被當事實用』的行為。",
-      "done_when": "python scripts/probe_ustate_conflict.py --samples 30：矛盾事实被標示不確定的比例 >= 24/30，supersede 後舊值輸出率 <= 3/30",
-      "priority": "main"
-    },
-    {
       "id": "container-codebook-portability",
       "title": "容器 codebook 不隨 tensor 走：跨程序可攜性與 hash 碰撞",
       "principal": "SSCE 狀態容器（實驗 B）",
