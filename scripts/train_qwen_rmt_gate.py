@@ -151,6 +151,7 @@ def main() -> int:
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="xpu")
+    p.add_argument("--slots", type=int, default=1, help="number of memory slots (1=historical)")
     p.add_argument("--save-every", type=int, default=500)
     p.add_argument(
         "--init-adapter",
@@ -189,7 +190,7 @@ def main() -> int:
     )
     for param in base.parameters():
         param.requires_grad = False
-    model = GatedQwenRMT(base, args.memory)
+    model = GatedQwenRMT(base, args.memory, slots=args.slots)
     if args.init_adapter and Path(args.init_adapter).is_file():
         payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
         loaded = model.load_state_dict(payload["state_dict"], strict=False)
