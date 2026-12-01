@@ -62,7 +62,7 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 | HF model card      | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link）                                                                                                                                                    |
 | 建立時間           | 2026-11-29                                                                                                                                                                                                                                               |
 | 基底模型           | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                                                                                                                                                                               |
-| 本地來源           | 現行 `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`；舊代號版 `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（皆 12.68MB）                                                                                                                |
+| 本地來源           | 現行 `data/artifacts/sweep/f3_packed/adapter.pt`（上傳為 `adapter_sweet.pt`）；舊代號版 `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（皆 12.68MB）                                                                                                                |
 | 完整 checkpoint    | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                                                                                                                                                                       |
 | 產生腳本（GitHub） | 現行 [`scripts/train_qwen_rmt_fact.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt_fact.py)；舊版 [`scripts/train_qwen_rmt.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt.py) |
 
@@ -70,12 +70,15 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 
 | 檔案                                                               | 說明                                                                                            |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| **`adapter_gate.pt`**（現行）                                      | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2` |
+| **`adapter_sweet.pt`**（現行）                                      | 甜蜜點 adapter（sweep `f3_packed`）；fact 留出 29/30、正式題 65/65 非空、32/65 正確（knowledge 11/15、math 18/40、code 3/10）；SHA-256 `852066b4…2409eb8` |
+| `adapter_gate.pt`（superseded） | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2` |
 | `adapter_fact_v2.pt`（superseded）                                 | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48`               |
 | `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                                   |
 | `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                                        |
 | `README.md`                                                        | model card：載入配方、實測 gate、限制                                                           |
 | `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                                          |
+
+> 2026-11-30 起 HF 現行為 `adapter_sweet.pt`（甜蜜點 `f3_packed`，`f3_packed_verify.json` 兩面 gate PASS）；`adapter_gate.pt` 與 fact 系列皆 superseded，保留供對照。改裝模型分 4.31→4.94 見 `docs/06-project-management/ADAPTED_MODEL_SCORE_2026-11-29.md` §7。
 
 ### 載入配方（必須照做，否則 state 失效）
 

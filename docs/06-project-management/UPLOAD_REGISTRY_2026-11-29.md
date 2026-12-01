@@ -90,11 +90,14 @@
 
 | 檔案                                                               | 來源                                                          | 說明                                                                                                                                             |
 | ------------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`adapter_fact_v2.pt`**（現行）                                   | `data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt` | 自然事實＋不同關係句式：原模板 30/30、留出關係句式 28/30（v1 20/30）；SHA-256 `9a95b60c4221cc68da84783ae5f13a58eba015498d4e0d265494b8a5b881bf48` |
+| **`adapter_sweet.pt`**（現行） | `data/artifacts/sweep/f3_packed/adapter.pt` | 甜蜜點 `f3_packed`：fact 留出 29/30、正式題 65/65 非空、32/65 正確（knowledge 11/15、math 18/40、code 3/10）； `f3_packed_verify.json` 兩面 gate PASS；SHA-256 `852066b41d09336278a4f09f1306761d00597231075ce6f508f20a6942409eb8` |
+| `adapter_fact_v2.pt`（superseded）                                   | `data/artifacts/angela_qwen_rmt_fact_para_adapter/adapter.pt` | 自然事實＋不同關係句式：原模板 30/30、留出關係句式 28/30（v1 20/30）；SHA-256 `9a95b60c4221cc68da84783ae5f13a58eba015498d4e0d265494b8a5b881bf48` |
 | `adapter_fact.pt`（superseded）                                    | `data/artifacts/angela_qwen_rmt_fact_adapter/adapter.pt`      | 自然事實單一關係句式；整合 gate 30/30、留出 20/30；SHA-256 `46fc995af0fd2480521b4d9d8a5ba7516f315dfcf6d6896cf160c8e554dfcefe`                    |
 | `adapter.pt`（superseded）                                         | `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`           | 36 字代號 CE 版：合成回想 26/30，但真 state 破壞自然問答；SHA-256 `671421def69cdb1ebac9b38f9d63911ce3c86634ee2c2ac5711c7079d2ced1e4`             |
 | `README.md`                                                        | 本 repo 的 model card                                         | 載入配方、實測 gate、誠實限制                                                                                                                    |
 | `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | Qwen3-0.6B tokenizer                                          | 與訓練時一致，避免再次混用 tokenizer                                                                                                             |
+
+**現行／superseded（2026-11-30 起）**：現行為 `adapter_sweet.pt`；`adapter_gate.pt`、`adapter_fact_v2.pt`、`adapter_fact.pt`、`adapter.pt` 均保留供對照。本地另有 `data/artifacts/angela_qwen_rmt_multiwrite_adapter/`（R2 12、R4 7）與 `angela_qwen_rmt_multiwrite5_adapter/`（R4 4，退步），經 `EXPERIMENT_AUDIT_RESULTS_2026-12-01.md` 判 OK 但皆未上傳——多筆共存仍 6/30，非現行最佳。
 
 **為什麼只傳 adapter**：完整 checkpoint `data/models/angela_qwen_rmt/model.pt`
 是 2.3GB fp32 `state_dict`，其中 ~2.87GB 是未訓練的 Qwen
@@ -118,6 +121,10 @@ git ls-remote origin HEAD                   # == git rev-parse HEAD
 
 # Hugging Face：列出 repo 檔案
 hf models list Lin023/angela-qwen-rmt --tree
+
+# Hugging Face：只更新 model card（不必重傳 66MB adapter；需已 hf auth login）
+hf upload Lin023/angela-qwen-rmt data/artifacts/hf_upload/angela-qwen-rmt/README.md README.md \
+  --commit-message "Refresh model card: adapter_sweet.pt current; write-rule limitation"
 hf models list Lin023/tln-qwen3-finetuned --tree
 
 # 舊 adapter：合成代號 state 消融（真 / 零 / 隨機）
