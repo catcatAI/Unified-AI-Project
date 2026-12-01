@@ -12,7 +12,7 @@
       "id": "multi-fact-coexistence-r4",
       "title": "多筆共存 R4 未達門檻",
       "principal": "SSCE 狀態演化",
-      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。",
+      "current": "甜蜜點 R4=6/30（門檻12）；bm25_mirror.json 30題：A完整歷史27/30、BM25檢索11/30、state 7/30 → state輸BM25，價值不在檢索正確率（須落在跨會話/換模型/上下文清空）。oracle_addressing 指向 write 可讀性瓶頸。state_lab（2026-12-01）定出上限：k=4 的槽式存儲在 d=8/16/32/96 皆 1.000，k* = 槽數（8槽 k=16→0.532、k=32→0.271），additive k*≈d；rebind 只有 delta（1.000）與命中覆寫（1.000）存活，additive 0.516–0.561 → 6/30 不能用「槽不夠」解釋。成因已分離成兩個不同的寫入缺陷（見 state-lab-write-rule）：SlotMemoryCore 每次寫入衰減所有槽再攤到所有槽（同一控制器換成單槽覆寫即由 k=8 0.231 升到 0.963）；Qwen RMT 是 32 個固定位置每輪整塊重壓縮（new_state=mem_write(hs[32+n:])），需要 LM 之外的定址帳本。",
       "evidence": "data/intelligence_reports/bm25_mirror.json",
       "why_open": "state 更新幅度平均（cos 0.90 累加式），32 slot 沒學會對應不同 fact；LRT 最小版也沒解決（R4 5/30）。",
       "done_when": "python scripts/probe_state_accumulation.py --adapter <candidate> --samples 30 的 R4 >= 12/30 且 R1 >= 24/30 且集合外答案 <= 3/30",
@@ -86,6 +86,16 @@
       "evidence": "docs/06-project-management/EXPERIMENT_AUDIT_RESULTS_2026-12-01.md",
       "why_open": "人格測試連續三次因對照臂量測缺陷而下錯結論；其他被當成決策依據的報告未系統性核對。",
       "done_when": "python scripts/check_experiment_audit.py：EXPERIMENT_AUDIT_RESULTS_2026-12-01.md 存在且 P0 報告全部有 OK/作廢/重跑判定，且 SSCE 章程一句話現況含審計完成日期",
+      "priority": "main"
+    },
+    {
+      "id": "state-lab-write-rule",
+      "title": "寫規則決定容量與 rebind：從 0 的容量階梯",
+      "principal": "SSCE 狀態演化",
+      "current": "state_lab token 直寫 400 步 2 seeds（chance 0.0625，none 最高 0.0771 不漏答案）：additive 容量 k*=4/16/32/≥32（d=8/16/32/96），delta 在 d≤16 更差（0.480/0.606）、d≥32 追平，硬內容定址槽 k*=4/8/16/≥32 即槽數（recall≈min(1,槽/k)）；rebind：delta 全格 1.000、硬槽 1.000、additive 0.516–0.561（≈丟硬幣）。控制器模式（`--binding h`，d=96、1200 步、lr 3e-3、2 seeds）已校正：k=8 的 additive 0.188、軟槽（生產形狀）0.231、gru 0.191、none 0.065（不漏），而只把寫入換成「單槽定址＋佔用感知＋命中覆寫」的 slots_hard 是 0.963（min 0.938）→ k≥8 的牆是寫入規則，不是信用分配；k=4 同配置 slots 0.333 / slots_hard 0.989 / additive 0.638（min 0.320）。rebind 在控制器模式不具判別力（三臂全 1.000，last-write-wins 即可滿分），覆寫的證據只在 token 直寫模式。已把同一規則接進生產類 SlotMemoryCore（write_rule=\"content\"，默認 blend、參數不變、默認路徑逐位元相同）：8 個 token 寫進 8 槽，blend 佔 8 槽但只有 1 個不同地址，content 7/8 且含一次原地覆寫；17 項行為測試通過。但端到端仍未量到——現有 round-7 checkpoint 本身 dev exact 0.001，同一份權重只換推論期寫規則 0.0007→0.0003，瓶頸在訓練/解碼而非寫規則。報告 docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md（第六、十一節）。其後在生產類上跑同一格（scripts/probe_slot_memory_write_rule.py，任務直接 import state_lab.make_batch，slots=width//2=48、slot_dim=value_dim=96、1200 步、2 seeds）：blend 在 k=8 拿到 0.2324，與 lab slots 的 0.231 對得上（探針有效），但 content k=8 0.224、k=4 0.318，三臂與 memory=False 的 0.216／0.327 相差 ≤0.011——生產類上儲存根本沒被用上。預登記門檻如實未過：worst-seed content−blend −0.023（需 ≥+0.15）、content k=8 最低 0.209（需 ≥0.60）。機制已量而非推論：content 確實寫進 13.6 個互異地址，但查詢時讀取近乎均勻（attn_max 0.028 vs 1/48=0.021、entropy 3.852 vs ln48=3.871），學到的讀取倍數由 4.0 降到 2.49；強制 800 倍後讀取變尖（0.996）但寫入閘門已關（佔用 4.5/48、key 平均範數 0.054），recall 仍 0.199。結論：生產類上比寫入規則更靠前的一道牆是讀取先驗（軟 softmax、倍數初值 4.0 學到 2.5–4.1）與寫入強度（share 上限 sigmoid(write_gate)，bias −2.0≈0.12）；讀取是否成形依賴 seed（有的尖、有的平），但三臂 recall 幾乎重合，所以儲存沒有被可靠用上。寫入規則的收益證據仍只在 lab（0.231→0.963），生產分數未動。報告第十二節（附錄 B）。",
+      "evidence": "docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md",
+      "why_open": "R4 6/30 的成因從未分離成「模型大小／state 大小／寫規則／讀規則／暴露次數」；本階梯只換寫規則，把容量與 rebind 分開量，並指出 additive 寫入在 rebind 掉一半。",
+      "done_when": "python scripts/state_lab.py --binding token --pairs 4,16,32 --widths 8,16,32,96 --seeds 2 的 additive 在 d=32 的 k=32 recall >= 0.90，且 python scripts/state_lab.py --binding token --rebind --pairs 16 --widths 16 --seeds 2 的 additive recall < 0.70、delta recall >= 0.90",
       "priority": "main"
     }
   ]

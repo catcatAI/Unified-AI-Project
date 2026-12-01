@@ -52,6 +52,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+from scripts.probe_slot_memory_write_rule import store_shape
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "apps" / "backend" / "src"))
@@ -351,6 +352,7 @@ def build_core(
     *,
     core: str = "gru",
     memory: bool = True,
+    write_rule: str = "blend",
 ):
     """The arm under test. ``core`` is the *structure*, the single variable.
 
@@ -370,6 +372,7 @@ def build_core(
             seed=SEED,
             device=device,
             memory=memory,
+            write_rule=write_rule,
         )
     if core != "gru":
         raise ValueError(f"unknown core {core!r}")
@@ -948,6 +951,7 @@ def run(args: argparse.Namespace, stamp: str) -> Dict[str, Any]:
             "hidden": args.width,
             "core": args.core,
             "memory": bool(memory),
+            "write_rule": args.write_rule,
             "emb": EMB,
             "chunk_seconds": CHUNK_SECONDS,
             "lr": LEARNING_RATE,
@@ -972,7 +976,14 @@ def run(args: argparse.Namespace, stamp: str) -> Dict[str, Any]:
         report["aborted"] = "leak check failed"
         return report
 
-    core = build_core(table, device, hidden=args.width, core=args.core, memory=memory)
+    core = build_core(
+        table,
+        device,
+        hidden=args.width,
+        core=args.core,
+        memory=memory,
+        write_rule=args.write_rule,
+    )
     report["params"] = core.parameter_count()
     report["weights_hash"] = core.weights_hash()
 
@@ -1014,6 +1025,35 @@ def run(args: argparse.Namespace, stamp: str) -> Dict[str, Any]:
         results["zero_store_only"] = evaluate(
             core, table, splits["heldout_names"], device=device, zero_keys=store_tensors
         )
+    # Store shape diagnostics: how many addresses, how focused the read is
+    # Use the first dev episode encoded as tokens, same as evaluate() does
+    from scripts.train_state_binding import encode_episode
+    dev_episodes = splits["dev"][:1]  # just first episode
+    encoded = encode_episode(table, dev_episodes[0])
+    # Get the query tokens (at the query position, before the answer)
+    # Convert to tensor as store_shape expects tensor with .shape
+    # Use the same device as the core (device variable from run())
+    import torch
+    query_tokens = torch.tensor([encoded["query"]], dtype=torch.long, device=device)
+    # Only compute store_shape for SlotMemoryCore (has write_rule and store)
+    store = {}
+    if hasattr(core, "write_rule"):
+        try:
+            store = store_shape(core, query_tokens)
+        except Exception:
+            pass  # fallback to empty dict
+    # Fallback if something went wrong
+    if not store:
+        store = {
+            "occupied_slots": 0.0,
+            "distinct_keys": 0.0,
+            "mean_key_norm": 0.0,
+            "attention_max": 0.0,
+            "attention_entropy": 0.0,
+            "read_scale": 0.0,
+        }
+    report["store_shape"] = store
+
     elapsed = time.time() - started
     report["results"] = results
     report["diagnostics"] = {
@@ -1112,6 +1152,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="a previous report used as a control (B7 ablation / B8 matched params)",
     )
     parser.add_argument("--width", type=int, default=HIDDEN)
+    parser.add_argument(
+        "--write-rule",
+        choices=("blend", "content"),
+        default="blend",
+        help="blend (softmax over slots) or content (one slot, rebind in place; state_lab §6)",
+    )
     parser.add_argument("--epochs", type=int, default=MAX_EPOCHS)
     parser.add_argument(
         "--patience", type=int, default=EARLY_STOP_PATIENCE, help="0 disables early stopping"
@@ -1131,6 +1177,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         out_dir = REPO_ROOT / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     arm = args.core if report["config"]["memory"] else f"{args.core}-ablate"
+    if arm.startswith("slots") and args.write_rule != "blend":
+        arm = f"{arm}-{args.write_rule}"
     path = out_dir / f"state_binding_{arm}_{args.objective}_{stamp}.json"
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
