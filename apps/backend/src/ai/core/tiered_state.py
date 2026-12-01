@@ -56,14 +56,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
-
 from ai.core.core_state import CoreState
 from ai.core.ustate import UItem, UState
 
 FINE_SLOTS = 16  # recent items: exact (key,value) via stable hash
 COMPRESSED_DIM = 64  # older items merged: approximate (sum of hashes)
 PER_SLOT = 8  # [has, hash_hi, hash_lo, conf, confirmed, inferred, contra, rev]
-CODEBOOK_VERSION = 1  # bump only with an explicit migration
+CODEBOOK_VERSION = 2  # bump only with an explicit migration
 CODEBOOK_FILENAME = "codebook.json"  # travels next to meta.json / tensors.npz
 
 
@@ -71,16 +70,17 @@ class TieredStateError(ValueError):
     """The tensor cannot be resolved by this container's codebook."""
 
 
-def _hash_pair(key: str, value: str) -> Tuple[int, int]:
-    """Stable 0..65535 pair hash. Stored NORMALIZED to [0,1] in the tensor
-    (see encode) — raw 16-bit ints as float32 made the GRU loss oscillate."""
-    h = hashlib.sha256(f"{key}\x00{value}".encode("utf-8")).digest()
-    return (int.from_bytes(h[:4], "big") % 65536, int.from_bytes(h[4:8], "big") % 65536)
-
-
 def _hash_key(key: str) -> int:
-    """Stable 0..65535 key hash, used for *placement* (content addressing)."""
+    """Stable 0..65535 key hash, used for *placement* (content addressing)
+    and as the key component in compositional slots."""
     h = hashlib.sha256(key.encode("utf-8")).digest()
+    return int.from_bytes(h[:4], "big") % 65536
+
+
+def _hash_value(value: str) -> int:
+    """Stable 0..65535 value hash, stored as the value component in
+    compositional slots so key and value are encoded separately."""
+    h = hashlib.sha256(value.encode("utf-8")).digest()
     return int.from_bytes(h[:4], "big") % 65536
 
 
@@ -109,28 +109,40 @@ class TieredFormat:
 
 
 class TieredAdapter:
-    """Encode canonical items into a tiered native tensor; decode from it alone."""
+    """Encode canonical items into a tiered native tensor; decode from it alone.
+
+    Slots store key and value hashes *separately* (compositional encoding):
+    base+1 = key_hash / 65535, base+2 = value_hash / 65535.  This lets a
+    reader recombine unseen (key, value) pairs by matching key_hash to a slot
+    and reading value_hash from it — unlike the old opaque pair-hash layout
+    where every (key,value) was an opaque opaque code.
+    """
 
     def __init__(self, fmt: TieredFormat, recoverable: List[UItem] | None = None):
         self.fmt = fmt
         # The codebook is part of the CONTAINER SPEC (like a tokenizer) and
-        # GROWS on encode: any (key,value) written into this container becomes
+        # GROWS on encode: any key/value written into this container becomes
         # decodable. Unknown values are NOT dropped (the old adapter's flaw).
-        self.codebook: Dict[Tuple[str, str], Tuple[int, int]] = {}
-        # A 16-bit pair hash CAN collide. Keeping one pair per hash silently
-        # made the other decode as it, i.e. wrong data with a certain-looking
-        # answer, so every hash keeps its full candidate list.
-        self.reverse: Dict[Tuple[int, int], List[Tuple[str, str]]] = {}
+        self.key_codebook: Dict[str, int] = {}
+        self.value_codebook: Dict[str, int] = {}
+        # 16-bit hashes CAN collide. Every hash keeps its full candidate list
+        # so we never silently decode one item as another.
+        self.key_reverse: Dict[int, List[str]] = {}
+        self.value_reverse: Dict[int, List[str]] = {}
         for i in recoverable or []:
             self._register(i.key, i.value)
 
     def _register(self, key: str, value: str) -> Tuple[int, int]:
-        pair = (key, value)
-        if pair not in self.codebook:
-            hv = _hash_pair(key, value)
-            self.codebook[pair] = hv
-            self.reverse.setdefault(hv, []).append(pair)
-        return self.codebook[pair]
+        """Register key and value separately; returns (key_hash, value_hash)."""
+        if key not in self.key_codebook:
+            kh = _hash_key(key)
+            self.key_codebook[key] = kh
+            self.key_reverse.setdefault(kh, []).append(key)
+        if value not in self.value_codebook:
+            vh = _hash_value(value)
+            self.value_codebook[value] = vh
+            self.value_reverse.setdefault(vh, []).append(value)
+        return (self.key_codebook[key], self.value_codebook[value])
 
     @staticmethod
     def _placement(item: UItem) -> Tuple[int, int, str, str]:
@@ -162,11 +174,11 @@ class TieredAdapter:
                 old.append(item)
                 continue
             used.add(slot)
-            hi, lo = self._register(item.key, item.value)
+            kh, vh = self._register(item.key, item.value)
             base = slot * PER_SLOT
             h[0, base + 0] = 1.0
-            h[0, base + 1] = hi / 65535.0  # normalized: keeps gradient stable
-            h[0, base + 2] = lo / 65535.0
+            h[0, base + 1] = kh / 65535.0  # key hash — normalized, keeps gradient stable
+            h[0, base + 2] = vh / 65535.0  # value hash — separate from key, compositional
             h[0, base + 3] = item.confidence
             h[0, base + 4] = float(item.user_confirmed)
             h[0, base + 5] = float(item.model_inferred)
@@ -177,9 +189,9 @@ class TieredAdapter:
         # They are registered too, otherwise the tier could never be read back
         # at all (the old code left it write-only).
         for item in old:
-            hi, lo = self._register(item.key, item.value)
-            h[0, cbase + (hi % COMPRESSED_DIM)] += 1.0
-            h[0, cbase + (lo % COMPRESSED_DIM)] += 0.5
+            kh, vh = self._register(item.key, item.value)
+            h[0, cbase + (kh % COMPRESSED_DIM)] += 1.0
+            h[0, cbase + (vh % COMPRESSED_DIM)] += 0.5
 
         return CoreState(
             schema_version=1,
@@ -201,8 +213,9 @@ class TieredAdapter:
             base = slot * PER_SLOT
             if base + 1 >= len(h) or h[base] < 0.5:
                 continue
-            pair = (int(round(h[base + 1] * 65535)), int(round(h[base + 2] * 65535)))
-            found.append((pair, h[base : base + PER_SLOT]))
+            key_hash = int(round(h[base + 1] * 65535))
+            val_hash = int(round(h[base + 2] * 65535))
+            found.append(((key_hash, val_hash), h[base : base + PER_SLOT]))
         return found
 
     def _compressed_candidates(
@@ -210,27 +223,32 @@ class TieredAdapter:
     ) -> List[Tuple[Tuple[str, str], bool]]:
         """Pairs whose hash bins are lit in the compressed region, with ambiguity.
 
-        The tier stores ``hi % 64`` (+1.0) and ``lo % 64`` (+0.5) per item, so a
-        pair is a candidate when both bins are non-zero. That is necessary, not
-        sufficient: bins collide, so candidates come with an ``ambiguous`` flag
-        rather than being asserted.
+        The tier stores ``key_hash % 64`` (+1.0) and ``value_hash % 64`` (+0.5)
+        per item, so a pair is a candidate when both bins are non-zero. That is
+        necessary, not sufficient: bins collide, so candidates come with an
+        ``ambiguous`` flag rather than being asserted.
         """
         cbase = FINE_SLOTS * PER_SLOT
         if cbase + COMPRESSED_DIM > len(h):
             return []
         cands: List[Tuple[str, str]] = []
-        for pair, (hi, lo) in self.codebook.items():
-            if (hi, lo) in exact:
+        for key in self.key_codebook:
+            kh = self.key_codebook[key]
+            if h[cbase + (kh % COMPRESSED_DIM)] <= 0.75:
                 continue
-            if h[cbase + (hi % COMPRESSED_DIM)] > 0.75 and h[cbase + (lo % COMPRESSED_DIM)] > 0.25:
-                cands.append(pair)
-        hi_bins = Counter(self.codebook[p][0] % COMPRESSED_DIM for p in cands)
-        lo_bins = Counter(self.codebook[p][1] % COMPRESSED_DIM for p in cands)
+            for value in self.value_codebook:
+                if (key, value) in exact:
+                    continue
+                vh = self.value_codebook[value]
+                if h[cbase + (vh % COMPRESSED_DIM)] > 0.25:
+                    cands.append((key, value))
+        kh_bins = Counter(self.key_codebook[k] % COMPRESSED_DIM for k, _ in cands)
+        vh_bins = Counter(self.value_codebook[v] % COMPRESSED_DIM for _, v in cands)
         return [
             (
                 pair,
-                hi_bins[self.codebook[pair][0] % COMPRESSED_DIM] > 1
-                or lo_bins[self.codebook[pair][1] % COMPRESSED_DIM] > 1,
+                kh_bins[self.key_codebook[pair[0]] % COMPRESSED_DIM] > 1
+                or vh_bins[self.value_codebook[pair[1]] % COMPRESSED_DIM] > 1,
             )
             for pair in sorted(cands)
         ]
@@ -247,18 +265,95 @@ class TieredAdapter:
         h = np.asarray(state.tensors["h"])[0]
         out: List[UItem] = []
         exact: set = set()
-        unresolved: List[Tuple[int, int]] = []
-        collisions: List[Tuple[int, int]] = []
-        for pair, record in self._fine_pairs(h):
-            exact.add(pair)
-            candidates = self.reverse.get(pair, [])
-            if len(candidates) > 1:
-                collisions.append(pair)
-                if strict:
-                    continue
+        unresolved_keys: List[int] = []
+        unresolved_vals: List[int] = []
+        key_collisions: List[int] = []
+        val_collisions: List[int] = []
+        for (key_hash, val_hash), record in self._fine_pairs(h):
+            key_cands = self.key_reverse.get(key_hash, [])
+            val_cands = self.value_reverse.get(val_hash, [])
+
+            key_ok = len(key_cands) == 1
+            val_ok = len(val_cands) == 1
+
+            if not key_ok:
+                if len(key_cands) > 1:
+                    key_collisions.append(key_hash)
+                else:
+                    unresolved_keys.append(key_hash)
+            if not val_ok:
+                if len(val_cands) > 1:
+                    val_collisions.append(val_hash)
+                else:
+                    unresolved_vals.append(val_hash)
+
+            if key_ok and val_ok:
+                key, value = key_cands[0], val_cands[0]
+                exact.add((key, value))
                 out.append(
                     UItem(
-                        f"collision:{pair[0]}:{pair[1]}",
+                        key,
+                        value,
+                        source="container",
+                        confidence=float(record[3]),
+                        user_confirmed=bool(record[4] > 0.5),
+                        model_inferred=bool(record[5] > 0.5),
+                        contradiction=bool(record[6] > 0.5),
+                        revision=int(round(record[7])),
+                    )
+                )
+
+        if key_collisions and strict:
+            raise TieredStateError(
+                f"{len(key_collisions)} fine slot(s) carry a key hash with more "
+                "than one candidate key; refusing to assert which is right"
+            )
+        if val_collisions and strict:
+            raise TieredStateError(
+                f"{len(val_collisions)} fine slot(s) carry a value hash with more "
+                "than one candidate value; refusing to assert which is right"
+            )
+        if unresolved_keys and strict:
+            raise TieredStateError(
+                f"{len(unresolved_keys)} fine slot(s) carry a key hash this "
+                "codebook cannot resolve; the codebook must travel with the state "
+                "(portability check)"
+            )
+        if unresolved_vals and strict:
+            raise TieredStateError(
+                f"{len(unresolved_vals)} fine slot(s) carry a value hash this "
+                "codebook cannot resolve; the codebook must travel with the state "
+                "(portability check)"
+            )
+
+        # Lenient path: surface unresolved / collision items instead of dropping them.
+        if not strict:
+            for kh in unresolved_keys:
+                out.append(
+                    UItem(
+                        f"unknown_key:{kh}",
+                        "",
+                        source="container:unresolved",
+                        confidence=0.0,
+                        contradiction=True,
+                        revision=int(round(record[7])),
+                    )
+                )
+            for vh in unresolved_vals:
+                out.append(
+                    UItem(
+                        f"unknown_val:{vh}",
+                        "",
+                        source="container:unresolved",
+                        confidence=0.0,
+                        contradiction=True,
+                        revision=int(round(record[7])),
+                    )
+                )
+            for kh in key_collisions:
+                out.append(
+                    UItem(
+                        f"collision_key:{kh}",
                         "",
                         source="container:collision",
                         confidence=0.25,
@@ -267,45 +362,19 @@ class TieredAdapter:
                         revision=int(round(record[7])),
                     )
                 )
-                continue
-            if not candidates:
-                unresolved.append(pair)
-                if strict:
-                    continue
+            for vh in val_collisions:
                 out.append(
                     UItem(
-                        f"unknown:{pair[0]}:{pair[1]}",
+                        f"collision_val:{vh}",
                         "",
-                        source="container:unresolved",
-                        confidence=0.0,
+                        source="container:collision",
+                        confidence=0.25,
+                        model_inferred=True,
                         contradiction=True,
                         revision=int(round(record[7])),
                     )
                 )
-                continue
-            key, value = candidates[0]
-            out.append(
-                UItem(
-                    key,
-                    value,
-                    source="container",
-                    confidence=float(record[3]),
-                    user_confirmed=bool(record[4] > 0.5),
-                    model_inferred=bool(record[5] > 0.5),
-                    contradiction=bool(record[6] > 0.5),
-                    revision=int(round(record[7])),
-                )
-            )
-        if collisions and strict:
-            raise TieredStateError(
-                f"{len(collisions)} fine slot(s) carry a hash with more than one "
-                "candidate (pair-hash collision); refusing to assert which one is right"
-            )
-        if unresolved and strict:
-            raise TieredStateError(
-                f"{len(unresolved)} fine slot(s) carry a hash this codebook cannot "
-                "resolve; the codebook must travel with the state (portability check)"
-            )
+
         if include_compressed:
             for (key, value), ambiguous in self._compressed_candidates(h, exact):
                 out.append(
@@ -337,7 +406,8 @@ class TieredAdapter:
                 "weights_hash": self.fmt.weights_hash,
                 "dim": self.fmt.dim,
             },
-            "entries": [[key, value] for key, value in sorted(self.codebook)],
+            "keys": [[key, kh] for key, kh in sorted(self.key_codebook.items())],
+            "values": [[value, vh] for value, vh in sorted(self.value_codebook.items())],
         }
         payload["checksum"] = _codebook_checksum(payload)
         return payload
@@ -351,8 +421,12 @@ class TieredAdapter:
         except (TypeError, ValueError) as exc:
             raise TieredStateError(f"codebook carries an unusable format: {exc}") from exc
         adapter = cls(fmt)
-        for entry in payload["entries"]:
-            adapter._register(entry[0], entry[1])
+        for key, kh in payload["keys"]:
+            adapter.key_codebook[key] = int(kh)
+            adapter.key_reverse.setdefault(int(kh), []).append(key)
+        for value, vh in payload["values"]:
+            adapter.value_codebook[value] = int(vh)
+            adapter.value_reverse.setdefault(int(vh), []).append(value)
         return adapter
 
     def save(self, directory: "Path | str", state: CoreState) -> Path:
@@ -413,7 +487,7 @@ def _validate_codebook(payload: Mapping[str, Any]) -> None:
     """Reject a codebook that is incomplete, tampered, or a unknown version."""
     if not isinstance(payload, Mapping):
         raise TieredStateError("codebook must be an object")
-    required = {"codebook_version", "format", "entries", "checksum"}
+    required = {"codebook_version", "format", "keys", "values", "checksum"}
     if set(payload) != required:
         raise TieredStateError(
             f"codebook keys must be exactly {sorted(required)}, got {sorted(payload)}"
@@ -430,16 +504,18 @@ def _validate_codebook(payload: Mapping[str, Any]) -> None:
     fmt = payload["format"]
     if not isinstance(fmt, Mapping) or set(fmt) != {"name", "model_kind", "weights_hash", "dim"}:
         raise TieredStateError("codebook format block is incomplete")
-    entries = payload["entries"]
-    if not isinstance(entries, list):
-        raise TieredStateError("codebook entries must be a list")
-    for entry in entries:
-        if (
-            not isinstance(entry, list)
-            or len(entry) != 2
-            or not all(isinstance(part, str) for part in entry)
-        ):
-            raise TieredStateError("each codebook entry must be a [key, value] pair of strings")
+    for field in ("keys", "values"):
+        entries = payload[field]
+        if not isinstance(entries, list):
+            raise TieredStateError(f"codebook {field} must be a list")
+        for entry in entries:
+            if (
+                not isinstance(entry, list)
+                or len(entry) != 2
+                or not isinstance(entry[0], str)
+                or not isinstance(entry[1], int)
+            ):
+                raise TieredStateError(f"each codebook {field} entry must be a [string, int] pair")
 
 
 __all__ = [

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from ai.core import tiered_state
 from ai.core.core_state import CoreState
 from ai.core.tiered_state import (
@@ -121,7 +120,7 @@ def test_codebook_checksum_rejects_tampering(tmp_path):
     writer.save(tmp_path, native)
 
     payload = json.loads((tmp_path / CODEBOOK_FILENAME).read_text(encoding="utf-8"))
-    payload["entries"].append(["injected", "value"])  # checksum no longer matches
+    payload["keys"].append(["injected", 99999])  # checksum no longer matches
     (tmp_path / CODEBOOK_FILENAME).write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(TieredStateError, match="checksum"):
         TieredAdapter.open(tmp_path)
@@ -149,21 +148,20 @@ def test_codebook_version_mismatch_refuses_to_decode(tmp_path):
 
 
 def test_pair_hash_collision_is_never_silently_resolved(monkeypatch):
-    """Two different pairs on one hash used to decode as each other."""
-    monkeypatch.setattr(tiered_state, "_hash_pair", lambda key, value: (1234, 4321))
+    """Two different keys/values on one hash used to decode as each other."""
+    monkeypatch.setattr(tiered_state, "_hash_key", lambda key: 1234)
+    monkeypatch.setattr(tiered_state, "_hash_value", lambda value: 4321)
     u = UState(identity={"name": "Angela"})
     u.put("duties", UItem("inventory", "every Friday", source="user"))
     u.put("commitments", UItem("check_stock", "Fridays", source="user"))
     fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
     ad = TieredAdapter(fmt, u.recoverable_items())
     native = ad.encode(u)
-    with pytest.raises(TieredStateError, match="collision"):
+    with pytest.raises(TieredStateError, match="candidate key"):
         ad.decode(native)
     lenient = ad.decode(native, strict=False)
     assert any(i.source == "container:collision" for i in lenient)
-    assert all(
-        i.contradiction for i in lenient if i.source == "container:collision"
-    )
+    assert all(i.contradiction for i in lenient if i.source == "container:collision")
 
 
 def test_unknown_hash_raises_instead_of_inventing_items():
@@ -177,4 +175,4 @@ def test_unknown_hash_raises_instead_of_inventing_items():
         reader.decode(native)
     lenient = reader.decode(native, strict=False)
     assert lenient and all(i.source == "container:unresolved" for i in lenient)
-    assert all(i.key.startswith("unknown:") for i in lenient)
+    assert all(i.key.startswith("unknown_") for i in lenient)
