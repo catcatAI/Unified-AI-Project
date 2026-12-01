@@ -179,3 +179,75 @@ def test_the_ablation_traces_a_zero_read():
         _, _, trace = core.ai_step(_tokens(2, 3), state, return_trace=True)
     assert float(trace["read"].abs().sum()) == 0.0
     assert trace["attention"] is None
+
+
+def test_the_default_write_rule_is_the_blend():
+    """The content write rule is opt-in: every earlier stage stays bit-identical."""
+    core = _model()
+    assert core.write_rule == "blend"
+    assert core.config()["write_rule"] == "blend"
+
+
+def test_the_blend_touches_every_slot_and_the_content_write_one():
+    """The defect is the distribution, not the gate or the width.
+
+    One token through ``ai_step`` with the default rule leaves a non-zero key in
+    every slot (every write decays all of them and smears itself across them);
+    the same token with ``write_rule="content"`` writes exactly one slot, with
+    the same parameters.
+    """
+    torch = pytest.importorskip("torch")
+    tokens = _tokens(1, 1)
+    blend = _model()
+    content = _model(write_rule="content")
+    assert blend.parameter_count() == content.parameter_count()
+    with torch.no_grad():
+        _, blend_state = blend.ai_step(tokens, blend.init_state(1))
+        _, content_state = content.ai_step(tokens, content.init_state(1))
+    blend_touched = int((blend_state.tensors["slot_k"].norm(dim=-1) > 1e-6).sum())
+    content_touched = int((content_state.tensors["slot_k"].norm(dim=-1) > 1e-6).sum())
+    assert blend_touched == blend.slots
+    assert content_touched == 1
+
+
+def test_a_content_write_rebinds_the_slot_that_holds_the_key():
+    """A rebind must overwrite in place instead of adding a second address."""
+    torch = pytest.importorskip("torch")
+    core = _model(write_rule="content")
+    with torch.no_grad():
+        hidden = torch.randn(1, core.hidden, generator=torch.Generator().manual_seed(11))
+        keys = torch.zeros(1, core.slots, core.slot_dim)
+        keys[0, 2] = torch.nn.functional.normalize(core.key_proj(hidden), dim=-1)[0]
+        weight = core._content_weight(hidden, keys)
+    assert int(weight.argmax(dim=-1)) == 2
+    assert float(weight.sum()) == pytest.approx(1.0)
+
+
+def test_a_content_write_takes_the_first_empty_slot():
+    """Empty slots all score 0, so a bare argmax would send every early write to
+    slot 0; the first-empty rule is what makes the store fill."""
+    torch = pytest.importorskip("torch")
+    core = _model(write_rule="content")
+    with torch.no_grad():
+        hidden = torch.randn(1, core.hidden, generator=torch.Generator().manual_seed(5))
+        empty = torch.zeros(1, core.slots, core.slot_dim)
+        first = core._content_weight(hidden, empty)
+        keys = empty.clone()
+        keys[0, 0] = torch.nn.functional.normalize(-core.key_proj(hidden), dim=-1)[0]
+        second = core._content_weight(hidden, keys)
+    assert int(first.argmax(dim=-1)) == 0
+    assert int(second.argmax(dim=-1)) == 1
+
+
+def test_the_write_rule_is_part_of_the_checkpoint_identity(tmp_path):
+    """A blend checkpoint must not load into a content core.
+
+    The parameter shapes are identical (the rule only replaces the write
+    distribution), so a silent load would change what the store receives without
+    changing the weights hash.
+    """
+    core = _model()
+    path = tmp_path / "blend.pt"
+    core.save_weights(str(path))
+    with pytest.raises(CoreStateInvalid):
+        _model(write_rule="content").load_weights(str(path))

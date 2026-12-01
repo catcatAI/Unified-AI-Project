@@ -55,6 +55,12 @@ import numpy as np
 from ai.core.core_state import CoreState, CoreStateInvalid
 from ai.core.core_step import DEFAULT_MAX_CHUNK_S
 
+# state_lab §6: how close two write keys must be (cosine) to count as "the same
+# address". The value comes from that grid, where an exact-match threshold of 0.9
+# on a learned address was what separated rebind (1.000) from a soft blend
+# (0.516). It is a decision point, not a fitted constant.
+CONTENT_HIT_COS = 0.9
+
 
 def _require_torch() -> Any:
     try:
@@ -370,6 +376,25 @@ class StatefulCore:
                 raise CoreStateInvalid(
                     f"checkpoint write_slots={stored_slots!r} != model {expected_slots!r}"
                 )
+            # state_lab §6: the write rule is shape-invisible too (a content write
+            # reuses ``write_logits``/``write_gate`` and only replaces the
+            # distribution with a one-hot). Checkpoints written before the option
+            # existed have no ``write_rule`` key and are blend checkpoints.
+            stored_rule = str(config.get("write_rule", "blend"))
+            expected_rule = str(expected.get("write_rule", "blend"))
+            if stored_rule != expected_rule:
+                raise CoreStateInvalid(
+                    f"checkpoint write_rule={stored_rule!r} != model {expected_rule!r}"
+                )
+            # normalize_keys / read_uses_sqrt are shape-invisible priors; a
+            # checkpoint carries them so the read geometry cannot silently flip.
+            for _field, _default in (("normalize_keys", False), ("read_uses_sqrt", True)):
+                stored_val = bool(config.get(_field, _default))
+                expected_val = bool(expected.get(_field, _default))
+                if stored_val != expected_val:
+                    raise CoreStateInvalid(
+                        f"checkpoint {_field}={stored_val!r} != model {expected_val!r}"
+                    )
         self.load_state_dict(payload["state_dict"])
         return self
 
@@ -1375,6 +1400,19 @@ class SlotMemoryCore(StatefulCore):
     slots alone: addresses are content, and time acts on the controller that
     reads them. That is a design choice, written here before the run, and it is
     why T5 (skip ``al_step``) is *not* used as evidence in this round.
+
+    ``write_rule="content"`` (state_lab §6, default off) changes only *which* slot the
+    token writes. The default ``"blend"`` is the write above: the softmax
+    distribution is spread over every slot, so each write both **decays every
+    slot** by ``1 - share`` and **smears** the new content across all of them.
+    ``"content"`` replaces that distribution with one-hot at the slot the key
+    already lives in (cosine >= ``CONTENT_HIT_COS``, an in-place overwrite, which
+    is what a rebind needs), else the first slot never written, else the most
+    similar slot. Same projections, same learned gate, same parameter count, so
+    ``write_rule="blend"`` is bit-identical to every earlier stage. The evidence
+    for the contrast is in ``docs/06-project-management/``
+    ``STATE_LAB_RESULTS_2026-12-01.md`` §6: one controller, one budget, k=8 at
+    d=96 went from 0.231 (blend) to 0.963 (one-slot content write).
     """
 
     model_kind = "slots"
@@ -1392,9 +1430,14 @@ class SlotMemoryCore(StatefulCore):
         slot_dim: int = 64,
         value_dim: int = 64,
         memory: bool = True,
+        write_rule: str = "blend",
+        normalize_keys: bool = False,
+        read_uses_sqrt: bool = True,
     ) -> None:
         if token_count <= 1:
             raise ValueError("token_count must be > 1")
+        if write_rule not in ("blend", "content"):
+            raise ValueError(f"write_rule must be 'blend' or 'content', got {write_rule!r}")
         if hidden <= 0 or emb <= 0:
             raise ValueError("hidden and emb must be > 0")
         if slots <= 0 or slot_dim <= 0 or value_dim <= 0:
@@ -1413,6 +1456,9 @@ class SlotMemoryCore(StatefulCore):
         self.slot_dim = int(slot_dim)
         self.value_dim = int(value_dim)
         self.memory = bool(memory)
+        self.write_rule = str(write_rule)
+        self.normalize_keys = bool(normalize_keys)
+        self.read_uses_sqrt = bool(read_uses_sqrt)
 
         if seed is not None:
             torch.manual_seed(seed)
@@ -1514,9 +1560,44 @@ class SlotMemoryCore(StatefulCore):
         torch = self._torch
         query = self.query_proj(hidden)
         scores = torch.bmm(keys, query.unsqueeze(2)).squeeze(2)
-        scores = scores / math.sqrt(float(self.slot_dim))
+        if self.read_uses_sqrt:
+            scores = scores / math.sqrt(float(self.slot_dim))
         weights = torch.softmax(torch.exp(self.log_read_scale) * scores, dim=-1)
         return weights, torch.bmm(weights.unsqueeze(1), values).squeeze(1)
+
+    # ANGELA-MATRIX: [L3] [βγ] [B] [L3]
+    def _content_weight(self, hidden: Any, keys: Any) -> Any:
+        """state_lab §6: one-hot write address for ``write_rule="content"`` - ``[B, K]``.
+
+        The default write spreads ``softmax(write_logits(h))`` over every slot,
+        so each write decays all slots by ``1 - share`` and smears the new
+        content across them; a store built that way cannot keep k facts apart
+        however many slots it has (state_lab §6: same controller, k=8, 0.231
+        blend vs 0.963 one-slot). This method replaces the distribution with one
+        slot:
+
+        * cosine(the key being written, a stored key) >= ``CONTENT_HIT_COS`` ->
+          that slot is the address, so a rebind overwrites in place;
+        * otherwise the first slot never written (occupancy is read off
+          ``keys``: a written slot has a non-zero key, so the state dict gains
+          no field and old checkpoints keep loading);
+        * if every slot has been written, the most similar one.
+
+        The first-empty rule is not cosmetic: on an all-zero store every
+        similarity is 0, so a bare argmax sends every early write to slot 0
+        (measured 0.57 recall at k=4 in state_lab before the rule was added).
+        """
+        torch = self._torch
+        query = torch.nn.functional.normalize(self.key_proj(hidden), dim=-1)
+        norms = keys.norm(dim=-1)
+        stored = torch.nn.functional.normalize(keys, dim=-1)
+        similarity = torch.bmm(stored, query.unsqueeze(2)).squeeze(2)
+        best, most_similar = similarity.max(dim=-1)
+        occupied = norms > 1e-6
+        first_empty = (~occupied).float().argmax(dim=-1)
+        fallback = torch.where(occupied.all(dim=-1), most_similar, first_empty)
+        choice = torch.where(best >= CONTENT_HIT_COS, most_similar, fallback)
+        return torch.nn.functional.one_hot(choice, self.slots).to(hidden.dtype)
 
     def read_vector_tensors(self, hidden: Any, keys: Any, values: Any) -> Any:
         """Content-addressed read: ``softmax(scale * q·slot_k) · slot_v``.
@@ -1590,13 +1671,23 @@ class SlotMemoryCore(StatefulCore):
                 # Write with the *same* projections the read uses, so the key
                 # that a turn stores and the key a question asks for live in one
                 # space (that is the whole point of "addressed").
-                weight = torch.softmax(write_scale * self.write_logits(hidden), dim=-1)
+                if self.write_rule == "content":
+                    # state_lab §6: one slot, not a distribution over slots.
+                    weight = self._content_weight(hidden, keys)
+                else:
+                    weight = torch.softmax(write_scale * self.write_logits(hidden), dim=-1)
                 strength = torch.sigmoid(self.write_gate(hidden))
                 share = (strength * weight).unsqueeze(-1)
                 new_keys = self.key_proj(hidden).unsqueeze(1)
                 new_values = self.value_proj(hidden).unsqueeze(1)
                 keys = keys * (1.0 - share) + share * new_keys
                 values = values * (1.0 - share) + share * new_values
+                # ANGELA-MATRIX: [L3] [βγ] [B] [L3]
+                if self.normalize_keys:
+                    # state_lab slots_hard: renormalise written keys so a
+                    # rebind matches by cosine; tiny writes do not claim a slot.
+                    norm = keys.norm(dim=-1, keepdim=True)
+                    keys = torch.where(norm > 0.1, keys / norm.clamp_min(1e-6), keys)
 
         logits = torch.stack(outputs, dim=1)
         state.tensors["h"] = hidden
@@ -1680,6 +1771,9 @@ class SlotMemoryCore(StatefulCore):
                 "slot_dim": self.slot_dim,
                 "value_dim": self.value_dim,
                 "memory": self.memory,
+                "write_rule": self.write_rule,
+                "normalize_keys": self.normalize_keys,
+                "read_uses_sqrt": self.read_uses_sqrt,
             }
         )
         return payload

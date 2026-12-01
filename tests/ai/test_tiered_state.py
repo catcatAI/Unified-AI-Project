@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from ai.core.core_state import CoreState
-from ai.core.tiered_state import TieredAdapter, TieredFormat
+from ai.core.tiered_state import TieredAdapter, TieredFormat, TieredStateError
 from ai.core.ustate import UItem, UState
 
 
@@ -55,3 +57,46 @@ def test_dropped_beyond_fine_are_compressed_not_lost_error():
     native = ad.encode(u)  # must not raise; older items go to compressed region
     assert isinstance(native, CoreState)
     assert float(native.tensors["h"][0, 16 * 8 :].sum()) > 0
+
+
+def test_compressed_tier_is_readable_and_flagged():
+    """The second tier used to be write-only: decode scanned fine slots only."""
+    u = _make_u()
+    for n in range(20):
+        u.put("recall", UItem(f"k{n}", f"v{n}", source="inferred", confidence=0.5))
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    ad = TieredAdapter(fmt, u.recoverable_items())
+    items = ad.decode(ad.encode(u))
+    compressed = [i for i in items if i.source == "container:compressed"]
+    assert compressed, "compressed tier produced no readable item"
+    assert all(i.model_inferred for i in compressed)
+    # lossy by design: never asserted with full confidence
+    assert all(i.confidence < 1.0 for i in compressed)
+    keys = {i.key for i in items}
+    assert {"k0", "k19"} <= keys
+
+
+def test_equal_sets_encode_identically_regardless_of_insertion_order():
+    """Placement used to follow list order, so two equal states differed."""
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    forward, backward = _make_u(), _make_u()
+    for n in range(12):
+        forward.put("recall", UItem(f"k{n}", f"v{n}", source="inferred", confidence=0.5))
+    for n in reversed(range(12)):
+        backward.put("recall", UItem(f"k{n}", f"v{n}", source="inferred", confidence=0.5))
+    ad = TieredAdapter(fmt, forward.recoverable_items())
+    assert ad.state_digest(ad.encode(forward)) == ad.state_digest(ad.encode(backward))
+
+
+def test_unknown_hash_raises_instead_of_inventing_items():
+    """A hash the codebook cannot resolve means the codebook did not travel."""
+    u = _make_u(unseen=True)
+    fmt = TieredFormat("a", "gru", "sha256:" + "a" * 64, 192)
+    writer = TieredAdapter(fmt)
+    native = writer.encode(u)
+    reader = TieredAdapter(fmt)  # empty codebook: nothing resolves
+    with pytest.raises(TieredStateError):
+        reader.decode(native)
+    lenient = reader.decode(native, strict=False)
+    assert lenient and all(i.source == "container:unresolved" for i in lenient)
+    assert all(i.key.startswith("unknown:") for i in lenient)
