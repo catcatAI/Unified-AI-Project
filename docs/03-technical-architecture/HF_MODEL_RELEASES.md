@@ -10,10 +10,10 @@
 | ------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | 機制         | 標準 PEFT LoRA（r=16、alpha=32、q/k/v/o_proj），**無 state**                      | LoRA（r=8、q/v_proj）＋ `mem`/`mem_write`/`mem_readout`，**state 在權重內** |
 | 上傳權重大小 | 18.4MB（`adapter_model.safetensors`）                                             | 12.68MB（`adapter.pt`）                                                     |
-| key 數       | 224 個 lora key、0 個 mem key                                                     | 116 個 key（lora＋mem），3,313,664 參數                                     |
-| 載入方式     | `PeftModel.from_pretrained`                                                       | 必須用 `QwenRMT` wrapper（本 repo `scripts/train_qwen_rmt.py`）             |
+| key 數       | 224 個 lora key、0 個 mem key                                                     | 118 個 tensor（lora＋mem＋`mem_gate`），3,314,689 參數（pre-gate 版 116／3,313,664）                                     |
+| 載入方式     | `PeftModel.from_pretrained`                                                       | 必須用 `GatedQwenRMT` wrapper（`scripts/train_qwen_rmt_gate.py`；pre-gate 檔用 `QwenRMT`） |
 | 建立時間     | 2026-11-25（HF 頁面的「Updated / 22」是修改時間與下載數，不是版本）               | 2026-11-29                                                                  |
-| 用途         | 早期一般 LoRA 微調                                                                | 一份模型＋state 的里程碑；held-out 26/30 vs 0/0                             |
+| 用途         | 早期一般 LoRA 微調                                                                | 一份模型＋state 的里程碑；現行 sweet held-out 29/30 vs 零/隨機 0           |
 
 > 兩者都用同一個 base
 > `Qwen/Qwen3-0.6B`，所以**容易誤以為是同一個東西**；差別在於有沒有 RMT
@@ -86,13 +86,13 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch
-from train_qwen_rmt import QwenRMT  # scripts/ 在 sys.path
+from train_qwen_rmt_gate import GatedQwenRMT  # scripts/ 在 sys.path（pre-gate 檔用 train_qwen_rmt.QwenRMT）
 
 base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-0.6B", dtype=torch.float32)
 base = get_peft_model(base, LoraConfig(r=8, lora_alpha=16,
     target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"))
-model = QwenRMT(base, 32)
-payload = torch.load("adapter.pt", map_location="cpu", weights_only=False)
+model = GatedQwenRMT(base, 32)  # 現行 sweet/gate 具 mem_gate；pre-gate 檔才用 QwenRMT
+payload = torch.load("adapter_sweet.pt", map_location="cpu", weights_only=False)
 model.load_state_dict(payload["state_dict"], strict=False)  # base 由公開 checkpoint 提供
 tok = AutoTokenizer.from_pretrained("<repo 本地目錄>")  # 用同一 tokenizer 編解碼
 ```
