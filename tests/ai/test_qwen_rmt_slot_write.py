@@ -45,6 +45,18 @@ class _TinyBase(torch.nn.Module):
         return SimpleNamespace(hidden_states=[inputs_embeds])
 
 
+class _IncrementWrite(torch.nn.Module):
+    """mem_write stand-in: emit a new value per call, same shape as input."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+
+    def forward(self, x):
+        self.calls += 1
+        return torch.ones_like(x) * float(self.calls)
+
+
 def _model(slots: int) -> GatedQwenRMT:
     torch.manual_seed(0)
     return GatedQwenRMT(_TinyBase(), memory=4, slots=slots)
@@ -64,8 +76,16 @@ def test_state_shape_per_slot():
 
 
 def test_write_replaces_exactly_one_slot():
-    """Each write lands in its own slot; earlier slots are not rescaled."""
+    """Each write changes exactly one slot; earlier slots are not rescaled.
+
+    The current slots>1 rule is content addressing + hit overwrite + LRU, not
+    round-robin. _TinyBase emits constant write blocks, which would make every
+    write hit slot 0 with identical content. Patch mem_write to produce a new
+    value per call so the slot-update invariant is actually measured; the
+    assertion is "one slot changes", not a specific slot index.
+    """
     model = _model(4)
+    model.mem_write = _IncrementWrite()
     with torch.no_grad():
         _, s0 = model(_ids(), None)
         _, s1 = model(_ids(), s0)
@@ -74,9 +94,8 @@ def test_write_replaces_exactly_one_slot():
     second = (s2 - s1).abs().sum(-1)[0].view(4, 4).sum(-1)
     assert int((first > 0).sum()) == 1
     assert int((second > 0).sum()) == 1
-    assert first[0] == 0 and second[0] == 0
-    assert first[1] > 0 and second[1] == 0
-    assert second[2] > 0
+    assert (first == 0).sum() == 3
+    assert (second == 0).sum() == 3
 
 
 def test_slots_one_matches_legacy_overwrite():

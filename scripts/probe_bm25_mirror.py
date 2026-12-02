@@ -81,6 +81,7 @@ def main() -> int:
         "--retrieve-lines", type=int, default=2, help="BM25 top-k event lines (token-budget proxy)"
     )
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
+    p.add_argument("--max-gen", type=int, default=32, help="max generated tokens per arm")
     p.add_argument(
         "--out", default=str(REPO / "data" / "intelligence_reports" / "bm25_mirror.json")
     )
@@ -94,7 +95,7 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
-    rmt = GatedQwenRMT(peft, int(payload.get("memory", 32)))
+    rmt = GatedQwenRMT(peft, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1)))
     rmt.load_state_dict(payload["state_dict"], strict=False)
     rmt = rmt.to(torch.device(args.device)).eval()
     tok = AutoTokenizer.from_pretrained(args.base, trust_remote_code=True)
@@ -105,7 +106,7 @@ def main() -> int:
     def gen_plain(ids):
         g = list(ids)
         with torch.no_grad(), peft.disable_adapter():
-            for _ in range(32):
+            for _ in range(args.max_gen):
                 logits = peft(input_ids=torch.tensor([g], device=rmt.device)).logits
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
@@ -116,7 +117,7 @@ def main() -> int:
     def gen_state(ids, state):
         g = list(ids)
         with torch.no_grad():
-            for _ in range(32):
+            for _ in range(args.max_gen):
                 logits, _ = rmt(torch.tensor([g], device=rmt.device), state)
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)

@@ -279,7 +279,7 @@
     },
     "chat_qwen.py": {
       "category": "tool",
-      "referenced": false,
+      "referenced": true,
       "purpose": "Chat with the fine-tuned Qwen model."
     },
     "check_auth_status.py": {
@@ -317,6 +317,11 @@
       "referenced": false,
       "purpose": "Check reflex patterns structure"
     },
+    "check_experiment_audit.py": {
+      "category": "diagnostics",
+      "referenced": true,
+      "purpose": "Mechanical gate for the experiment-audit open research task."
+    },
     "check_fact_gates.py": {
       "category": "diagnostics",
       "referenced": true,
@@ -351,6 +356,11 @@
       "category": "diagnostics",
       "referenced": true,
       "purpose": "未拆門禁登記簿的驗證器 — 沒有正當、正確的拆除理由，一律拒收。"
+    },
+    "check_open_research_tasks.py": {
+      "category": "diagnostics",
+      "referenced": true,
+      "purpose": "Validate scripts/open_research_tasks.json (same discipline as open_gates)."
     },
     "check_quality.py": {
       "category": "diagnostics",
@@ -532,6 +542,16 @@
       "referenced": true,
       "purpose": "Diagnostic: why doesn't KD help? Analyse the teacher's soft targets."
     },
+    "diagnose_mem_ablation.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "Locate WHY mem tokens force EOS on frozen items: state ablation."
+    },
+    "diagnose_qwen_empty.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "Diagnose why QwenRMTStep gives EMPTY answers on frozen items (0/65)."
+    },
     "distill_core_data.py": {
       "category": "tool",
       "referenced": true,
@@ -664,7 +684,7 @@
     },
     "finetune_qwen.py": {
       "category": "tool",
-      "referenced": false,
+      "referenced": true,
       "purpose": "Fine-tune Qwen3-0.6B with LoRA on our QA data (manual training loop)."
     },
     "fix_all_imports.py": {
@@ -701,6 +721,11 @@
       "category": "tool",
       "referenced": true,
       "purpose": "三種讀出的比較：換讀出能不能讓下游任務問得出來？（改生產前先量）"
+    },
+    "gen_artifact_manifest.py": {
+      "category": "generation",
+      "referenced": true,
+      "purpose": "Generate a manifest for the project's measurable artifacts."
     },
     "gen_calc_data.py": {
       "category": "generation",
@@ -937,10 +962,25 @@
       "referenced": true,
       "purpose": "Turn the raw arithmetic corpus into a clean, leak-free plain-prompt split."
     },
+    "prepare_core_corpus.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "Normalise downloaded dialogue corpora and train a 32k BPE tokenizer."
+    },
     "prepare_core_training_data.py": {
       "category": "tool",
       "referenced": true,
       "purpose": "Prepare the core's training data (raw -> processed) with a leak check."
+    },
+    "probe_amortized_cost.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "E1b — amortized cost of internal state (C_total = C_write + C_read + C_update)."
+    },
+    "probe_bm25_mirror.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "freebuff's cheapest mirror: BM25 / direct-prompt vs internal state."
     },
     "probe_clip_mse_500.py": {
       "category": "probe",
@@ -992,6 +1032,11 @@
       "referenced": true,
       "purpose": "§95: does a 10-unit move die because it is big, or because it leaves support?"
     },
+    "probe_core_lm_ab.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "M0: pre-registered architecture A/B on the 149k language corpus."
+    },
     "probe_core_recipe_ab.py": {
       "category": "probe",
       "referenced": true,
@@ -1007,6 +1052,16 @@
       "referenced": true,
       "purpose": "Where the answer's gradient actually reaches (§49.16, apparatus diagnostic)."
     },
+    "probe_cross_model_baseline.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "Experiment B baseline: can a state from model A be attached to model B?"
+    },
+    "probe_cross_model_behavior.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Experiment B behaviour surface (minimal): does canonical state CHANGE a"
+    },
     "probe_deep_chain.py": {
       "category": "probe",
       "referenced": true,
@@ -1016,6 +1071,11 @@
       "category": "probe",
       "referenced": true,
       "purpose": "對話記憶量測 — 教過的事實，之後問得出來嗎？（**記憶層，不是學習**）"
+    },
+    "probe_duty_day.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "E2 one-day smoke: duty continuity with history vs persistent state."
     },
     "probe_emergence_boundary.py": {
       "category": "probe",
@@ -1047,6 +1107,26 @@
       "referenced": true,
       "purpose": "L2-5 本地小模型備選 — 硬件規格自適應（<50MB, <2s）"
     },
+    "probe_lrt_accumulation.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Evaluate the LRT latent adapter with the SAME arms as state_accumulation."
+    },
+    "probe_lrt_accumulation_v1_void.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "Evaluate the LRT latent adapter with the SAME arms as state_accumulation."
+    },
+    "probe_lrt_feasibility.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "E1c — bounded feasibility of LRT-style state (reuse hidden, no mem tokens)."
+    },
+    "probe_memory_mechanisms.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "E1: compare three memory mechanisms on the SAME taught-fact questions."
+    },
     "probe_multimodal_grounding.py": {
       "category": "probe",
       "referenced": true,
@@ -1066,6 +1146,11 @@
       "category": "probe",
       "referenced": true,
       "purpose": "Does the native neural engine *learn* a fact from dialogue, or store it?"
+    },
+    "probe_oracle_addressing.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "Cheap diagnostic: is low R4 a READ bottleneck or a WRITE bottleneck?"
     },
     "probe_p2_tok_core.py": {
       "category": "probe",
@@ -1167,15 +1252,65 @@
       "referenced": true,
       "purpose": "改述泛化量測 — 中間層（接觸→對齊→合成）在凍結基準上的表現。"
     },
+    "probe_personality_storage.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Personality storage comparison: where does a stable, high-reuse profile win?"
+    },
+    "probe_qwen_core_frozen.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Honest route-A measurement: frozen benchmark items through QwenRMTStep."
+    },
+    "probe_qwen_rmt_contract.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Contract probe for the one-model state core (T4 restart + T5 cycle switch)."
+    },
+    "probe_qwen_rmt_cross_turn.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Cross-turn / cross-process recall through the contract core, real tokens."
+    },
     "probe_reasoning_unseen.py": {
       "category": "probe",
       "referenced": true,
       "purpose": "L2-3 未見推理泛化 — 硬件規格自適應（<50MB, <3s, 分批+sleep）"
     },
+    "probe_rmt_addressing.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Stage 1 (and 1b) of CONTENT_ADDRESS_PREREG_2026-12-01: is an ADDRESS key there?"
+    },
     "probe_scale_envelope.py": {
       "category": "probe",
       "referenced": true,
       "purpose": "Measure the capacity/scale envelope of the token-SNN decoder on this box."
+    },
+    "probe_single_core_state.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "One model, one state, no context: the §14 single-core language experiment."
+    },
+    "probe_single_llm_state.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "ONE model with ONE internal state — no context history, no second model."
+    },
+    "probe_slot_memory_write_rule.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "probe_slot_memory_write_rule: the §6 grid, run on the production class."
+    },
+    "probe_slot_separability.py": {
+      "category": "probe",
+      "referenced": false,
+      "purpose": "Correct the measurement: absolute-state cosine vs per-slot delta cosine."
+    },
+    "probe_slot_utilization.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Diagnose WHY state keeps only ~25%: capacity unused vs readout confusion."
     },
     "probe_snn_recall.py": {
       "category": "probe",
@@ -1192,6 +1327,11 @@
       "referenced": true,
       "purpose": "Measure whether long training erodes the recurrent structure."
     },
+    "probe_state_accumulation.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Isolate WHY duty-day state failed: single write vs repeated writes."
+    },
     "probe_state_cycles.py": {
       "category": "probe",
       "referenced": true,
@@ -1202,15 +1342,45 @@
       "referenced": true,
       "purpose": "Cross-process restart of the single core (contract T4, `CORE_GAP_ANALYSIS` §40.6)."
     },
+    "probe_stateful_dialogue.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Integrated probe: does the trained state actually carry a natural fact?"
+    },
     "probe_tf_exact_gap.py": {
       "category": "probe",
       "referenced": true,
       "purpose": "§88: is the teacher-forced -> exact gap decoding, or the distribution?"
     },
+    "probe_tiered_gru_readout.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Readout-first cross-model step: can a REAL GRU engine read a tiered u-state?"
+    },
     "probe_training_readiness.py": {
       "category": "probe",
       "referenced": true,
       "purpose": "Is the core *ready to accept training*? Measure, do not assume."
+    },
+    "probe_true_cross_model.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "True cross-model continuity: TWO DIFFERENT architectures read one u-state."
+    },
+    "probe_ustate_conflict.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Probe UState conflict governance: are contradictions marked and do"
+    },
+    "probe_write_dynamics.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Is write OVERWRITING or ACCUMULATING? (cheap, no training)"
+    },
+    "probe_write_strength.py": {
+      "category": "probe",
+      "referenced": true,
+      "purpose": "Test the user's hypothesis: is multi-write failure about CAPACITY or INTENSITY?"
     },
     "quick_snn_test.py": {
       "category": "experimental",
@@ -1321,6 +1491,21 @@
       "category": "operations",
       "referenced": false,
       "purpose": "Start backend server and test health/chat endpoints."
+    },
+    "state_lab.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "state_lab: one synthetic task, one controller, four write rules."
+    },
+    "summarize_state_costs.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "Summarize RMT vs LRT cost from EXISTING measurements (no new run)."
+    },
+    "sweep_sweet_spot.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "Map the training sweet spot as a SURFACE, not a single point."
     },
     "sync_card_deck.py": {
       "category": "maintenance",
@@ -1512,10 +1697,30 @@
       "referenced": true,
       "purpose": "真實對比訓練（`train_contrastive_pilot` 的真實數據版）— 硬件規格自適應"
     },
+    "train_core_crossmem.py": {
+      "category": "training",
+      "referenced": false,
+      "purpose": "From-scratch ONE core model with cross-attention memory state."
+    },
+    "train_core_model.py": {
+      "category": "training",
+      "referenced": false,
+      "purpose": "Train THE core model from scratch on normalised multi-turn corpora."
+    },
+    "train_cross_model_reader.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Train a reader recovering a duty value from u-state in TWO native formats."
+    },
     "train_decomposer_on_optimized.py": {
       "category": "training",
       "referenced": false,
       "purpose": "Train decomposer on directly-optimized primitive vectors."
+    },
+    "train_diverse_write.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Fix the located root cause: make different facts write to different subspaces."
     },
     "train_fixedcore_reasoning.py": {
       "category": "training",
@@ -1532,10 +1737,35 @@
       "referenced": false,
       "purpose": "Train learnable decomposer: CLIP → primitive vectors."
     },
+    "train_lrt_latent.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Minimal LRT-style training: learn a latent hidden->state projection."
+    },
+    "train_lrt_latent_v1_void.py": {
+      "category": "training",
+      "referenced": false,
+      "purpose": "Minimal LRT-style training: learn a latent hidden->state projection."
+    },
+    "train_multievent_state.py": {
+      "category": "training",
+      "referenced": false,
+      "purpose": "Root-cause training: keep facts across 6-event sessions (incl. correction)."
+    },
     "train_multimodal_pilot.py": {
       "category": "training",
       "referenced": true,
       "purpose": "Deprecated: Use train_contrastive_pilot.py (same engine, consolidated). This file kept for history."
+    },
+    "train_multiwrite.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Root-cause fix: teach the RMT write head to keep MULTIPLE facts."
+    },
+    "train_one_model_from_scratch.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "From-scratch ONE model with an internal state (memory tokens)."
     },
     "train_pantry_deduction.py": {
       "category": "training",
@@ -1557,6 +1787,21 @@
       "referenced": true,
       "purpose": "============================================================================="
     },
+    "train_qwen_rmt.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "ONE model: pretrained Qwen3-0.6B + RMT memory, trained together."
+    },
+    "train_qwen_rmt_fact.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Fix the state bottleneck: supervise WRITE with natural facts, not 36-char codes."
+    },
+    "train_qwen_rmt_gate.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Minimal RMT fix A: learned READ GATE so memory does not break general Q&A."
+    },
     "train_reasoning_improve.py": {
       "category": "training",
       "referenced": true,
@@ -1571,6 +1816,26 @@
       "category": "training",
       "referenced": false,
       "purpose": "Train learnable decomposer with REINFORCE on rendering loss."
+    },
+    "train_rmt_core.py": {
+      "category": "training",
+      "referenced": false,
+      "purpose": "RMT-style ONE core model: memory tokens are part of the model, state is their"
+    },
+    "train_rmt_full.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "RMT-style ONE core model: memory tokens are part of the model, state is their"
+    },
+    "train_single_core_dialogue.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "Train ONE model to converse using an internal state (not context history)."
+    },
+    "train_single_core_memory.py": {
+      "category": "training",
+      "referenced": true,
+      "purpose": "ONE model with an internal memory-token state (not context, not second model)."
     },
     "train_sls_real.py": {
       "category": "training",
@@ -1676,6 +1941,21 @@
       "category": "verification",
       "referenced": true,
       "purpose": "Multi-role end-to-end verification (Phase 5) — no network, no LLM."
+    },
+    "verify_qwen_rmt_adapter.py": {
+      "category": "verification",
+      "referenced": true,
+      "purpose": "Verify the uploaded Qwen+RMT adapter by re-running the state ablation."
+    },
+    "verify_qwen_rmt_fact_adapter.py": {
+      "category": "verification",
+      "referenced": true,
+      "purpose": "Independent integrated verification of the natural-fact RMT adapter."
+    },
+    "verify_qwen_rmt_gate.py": {
+      "category": "verification",
+      "referenced": true,
+      "purpose": "Independent two-sided verification of the read-gate adapter."
     },
     "verify_readiness.py": {
       "category": "verification",
