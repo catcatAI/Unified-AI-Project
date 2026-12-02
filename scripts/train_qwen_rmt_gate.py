@@ -44,7 +44,7 @@ CORPUS = REPO / "data" / "core_corpus"
 
 
 class GatedQwenRMT(QwenRMT):
-    def __init__(self, base, memory: int = 32, slots: int = 1):
+    def __init__(self, base, memory: int = 32, slots: int = 8):
         super().__init__(base, memory)
         if int(slots) < 1:
             raise ValueError(f"slots must be >= 1, got {slots!r}")
@@ -61,9 +61,10 @@ class GatedQwenRMT(QwenRMT):
         # Per-slot keys and LRU counters, stored as buffers (no-grad updates).
         self.register_buffer("slot_keys", torch.zeros(slots, d))
         self.register_buffer("slot_lru", torch.zeros(slots, dtype=torch.long))
-        # Cosine threshold for content-address hit (tuned on state_lab: 0.9
-        # keeps distinct keys in distinct slots).
-        self.content_addr_tau = 0.9
+        # Cosine threshold for content-address hit. 0.85 balances false rebind
+        # (distinct facts mapping to same slot) vs missed rebind (same fact
+        # written to different slots). state_lab: slots_hard k=8 → 0.963 recall.
+        self.content_addr_tau = 0.85
         self._write_count = 0
 
     def forward(
@@ -85,9 +86,14 @@ class GatedQwenRMT(QwenRMT):
         emb = self.base.get_input_embeddings()(ids)
         b, n = ids.shape
         m = self.memory
+        d = emb.shape[-1]
         read_len = self.slots * m
         if state is None:
-            bank = self.mem.unsqueeze(0).unsqueeze(0).expand(b, self.slots, m, -1)
+            # Empty slots start as zeros, NOT self.mem.  Initialising every slot
+            # to the same self.mem makes content addressing useless: all slots
+            # have identical keys, so every write collides into slot 0 and older
+            # facts are silently overwritten.
+            bank = torch.zeros(b, self.slots, m, d, device=emb.device, dtype=emb.dtype)
         else:
             bank = state.reshape(b, self.slots, m, -1)
         read_mem = bank.reshape(b, read_len, -1)
