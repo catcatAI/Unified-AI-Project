@@ -768,18 +768,15 @@ def _dialogue_items() -> List[StandardItem]:
         "I just finished a book",
     ]
     items: List[StandardItem] = []
-    for message in greetings:
-        for _ in range(2):
-            items.append(StandardItem(kind="dialogue", message=message, tags=["greeting"]))
-    for message in thanks:
-        for _ in range(2):
-            items.append(StandardItem(kind="dialogue", message=message, tags=["thanks"]))
-    for message in feelings:
-        for _ in range(2):
-            items.append(StandardItem(kind="dialogue", message=message, tags=["feeling"]))
-    for message in small_talk:
-        for _ in range(2):
-            items.append(StandardItem(kind="dialogue", message=message, tags=["small_talk"]))
+    for tag, messages in (
+        ("greeting", greetings),
+        ("thanks", thanks),
+        ("feeling", feelings),
+        ("small_talk", small_talk),
+    ):
+        for message in messages:
+            for _ in range(2):
+                items.append(StandardItem(kind="dialogue", message=message, tags=[tag]))
     # The teaching turns: the fact plus the question that must recall it.
     for scenario in MULTI_FACT_SCENARIOS:
         for fact, question, expected in _scenario_facts(scenario):
