@@ -222,6 +222,7 @@ testing = [
 # installer and game extras.
 full = [
   "unified-ai-project[dev,nlp,tracing,browser,installer,game]",
+  "ezdxf",
 ]
 
 [project.urls]

@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -34,8 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VENV = ROOT / ".venv"
 TOOLS = ROOT / ".tools"
-NODE_VERSION = "20.19.5"
+NODE_VERSION = "22.12.0"
 PYTHON_MIN = (3, 10)
+NODE_REQUIRED = (22, 12, 0)
 
 PROFILE_EXTRAS = {
     "base": [],
@@ -57,7 +59,9 @@ def log(message: str) -> None:
     print(f"[bootstrap] {message}", flush=True)
 
 
-def run(command: list[str], *, check: bool = True, cwd: Path | None = None, env: dict | None = None) -> bool:
+def run(
+    command: list[str], *, check: bool = True, cwd: Path | None = None, env: dict | None = None
+) -> bool:
     shown = " ".join(str(part) for part in command)
     log(f"$ {shown}")
     try:
@@ -115,7 +119,10 @@ def ensure_pip(python: Path) -> None:
     log("downloading get-pip.py")
     urllib.request.urlretrieve("https://bootstrap.pypa.io/get-pip.py", get_pip)
     run([str(python), str(get_pip)])
-    run([str(python), "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"], check=False)
+    run(
+        [str(python), "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"],
+        check=False,
+    )
 
 
 def pip_install(python: Path, args: list[str], *, check: bool = True) -> bool:
@@ -167,11 +174,26 @@ def platform_node() -> tuple[str, str, str]:
     return os_name, arch, ext
 
 
+def node_version_ok(executable: str | None) -> bool:
+    if not executable:
+        return False
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=15, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    match = re.match(r"v?(\d+)\.(\d+)\.(\d+)", (result.stdout or "").strip())
+    if not match:
+        return False
+    return tuple(int(part) for part in match.groups()) >= NODE_REQUIRED
+
+
 def install_node_standalone() -> bool:
-    if shutil.which("node"):
+    if node_version_ok(shutil.which("node")):
         log(f"node already available: {shutil.which('node')}")
         return True
-    if node_bin().exists():
+    if node_bin().exists() and node_version_ok(str(node_bin())):
         prepend_tools_to_path()
         return True
     os_name, arch, ext = platform_node()
@@ -182,26 +204,26 @@ def install_node_standalone() -> bool:
     log(f"downloading standalone Node: {url}")
     try:
         urllib.request.urlretrieve(url, dest)
+        temp = TOOLS / f"node-download-{name}"
         target = TOOLS / "node"
-        target.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(temp, ignore_errors=True)
+        temp.mkdir(parents=True, exist_ok=True)
         if ext == "zip":
             with zipfile.ZipFile(dest) as zf:
-                zf.extractall(target)
-            # Windows zip has node.exe at top level; move contents up if needed.
-            inner = target / name
-            if inner.exists():
-                for item in inner.iterdir():
-                    shutil.move(str(item), str(target / item.name))
+                zf.extractall(temp)
         else:
             with tarfile.open(dest, "r:xz") as tf:
-                tf.extractall(target)
-            inner = target / name
-            if inner.exists():
-                for item in inner.iterdir():
-                    shutil.move(str(item), str(target / item.name))
+                tf.extractall(temp)
+        inner = temp / name
+        shutil.rmtree(target, ignore_errors=True)
+        if inner.exists():
+            shutil.move(str(inner), str(target))
+        else:
+            shutil.move(str(temp), str(target))
+        shutil.rmtree(temp, ignore_errors=True)
         dest.unlink(missing_ok=True)
         prepend_tools_to_path()
-        return shutil.which("node") is not None or node_bin().exists()
+        return node_version_ok(shutil.which("node")) or node_version_ok(str(node_bin()))
     except Exception as exc:
         log(f"standalone Node install failed: {exc}")
         return False
@@ -222,7 +244,15 @@ def os_install(package: str) -> bool:
     managers: list[list[str]] = []
     if system == "Windows":
         managers = [
-            ["winget", "install", "-e", "--id", package, "--accept-package-agreements", "--accept-source-agreements"],
+            [
+                "winget",
+                "install",
+                "-e",
+                "--id",
+                package,
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+            ],
             ["choco", "install", "-y", package],
             ["scoop", "install", package],
         ]
@@ -257,19 +287,24 @@ def install_ngspice() -> bool:
         return True
     if os_install("ngspice"):
         return shutil.which("ngspice") is not None
-    log("could not install ngspice automatically; `tests/unit/test_cim_verify.py` may skip/fail in this environment")
+    log(
+        "could not install ngspice automatically; `tests/unit/test_cim_verify.py` may skip/fail in this environment"
+    )
     return False
 
 
-def install_node_and_pnpm(skip_node_download: bool) -> bool:
+def install_node_and_pnpm(skip_node_download: bool, install_pnpm: bool = True) -> bool:
     prepend_tools_to_path()
     node = shutil.which("node")
-    if not node and not skip_node_download:
+    if not node_version_ok(node) and not skip_node_download:
         install_node_standalone()
         node = shutil.which("node") or str(node_bin())
     if not node:
         log("node is still missing; install Node >=18 or rerun without --no-node-download")
         return False
+
+    if not install_pnpm:
+        return True
 
     if shutil.which("pnpm"):
         pnpm = shutil.which("pnpm")
@@ -304,10 +339,14 @@ def install_hf_cli() -> None:
         return
     curl = shutil.which("curl")
     if not curl:
-        log("`hf` CLI not found and `curl` missing; `huggingface-hub` Python package is installed but CLI is not")
+        log(
+            "`hf` CLI not found and `curl` missing; `huggingface-hub` Python package is installed but CLI is not"
+        )
         return
     if platform.system() == "Windows":
-        log("`hf` CLI not found; on Windows use huggingface `hf` installer or pip inside .venv; see `hf auth login`")
+        log(
+            "`hf` CLI not found; on Windows use huggingface `hf` installer or pip inside .venv; see `hf auth login`"
+        )
         return
     run(["bash", "-lc", "curl -LsSf https://hf.co/cli/install.sh | bash -s"], check=False)
 
@@ -315,14 +354,23 @@ def install_hf_cli() -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=sorted(PROFILE_EXTRAS), default="full")
-    parser.add_argument("--extras", help="extra `apps/backend` extras CSV; with --profile custom this is required")
+    parser.add_argument(
+        "--extras", help="extra `apps/backend` extras CSV; with --profile custom this is required"
+    )
     parser.add_argument("--base-python", default=sys.executable)
-    parser.add_argument("--skip-python", action="store_true")
-    parser.add_argument("--skip-extras", action="store_true", help="do not add peft/pyarrow/playwright")
+    parser.add_argument("--skip-python", "--no-python", action="store_true")
+    parser.add_argument(
+        "--skip-extras",
+        "--no-extras",
+        action="store_true",
+        help="do not add peft/pyarrow/playwright",
+    )
     parser.add_argument("--no-node", action="store_true")
     parser.add_argument("--no-pnpm", action="store_true")
     parser.add_argument("--no-node-download", action="store_true")
-    parser.add_argument("--no-os", action="store_true", help="do not try OS package managers (ngspice)")
+    parser.add_argument(
+        "--no-os", action="store_true", help="do not try OS package managers (ngspice)"
+    )
     parser.add_argument("--no-ngspice", action="store_true")
     parser.add_argument("--no-playwright", action="store_true")
     parser.add_argument("--no-hf", action="store_true")
@@ -340,7 +388,9 @@ def main() -> int:
         return 0
 
     if sys.version_info < PYTHON_MIN:
-        raise RuntimeError(f"Python {PYTHON_MIN[0]}.{PYTHON_MIN[1]}+ required; found {sys.version.split()[0]}")
+        raise RuntimeError(
+            f"Python {PYTHON_MIN[0]}.{PYTHON_MIN[1]}+ required; found {sys.version.split()[0]}"
+        )
 
     python = ensure_venv(args.base_python)
     prepend_tools_to_path()
@@ -351,16 +401,18 @@ def main() -> int:
     if not args.no_playwright:
         install_playwright(python)
     if not args.no_node:
-        install_node_and_pnpm(args.no_node_download or args.no_pnpm)
+        install_node_and_pnpm(args.no_node_download, install_pnpm=not args.no_pnpm)
     if not args.no_pnpm and args.no_node:
         # User asked to skip node; still try existing pnpm.
-        install_node_and_pnpm(args.no_node_download)
+        install_node_and_pnpm(args.no_node_download, install_pnpm=not args.no_pnpm)
     if not args.no_os and not args.no_ngspice:
         install_ngspice()
     if not args.no_hf:
         install_hf_cli()
 
-    log("remaining manual auth is intentional and NOT skipped silently: `gh auth login`, `hf auth login`, tokens; `pnpm install` can be rerun inside `.venv` PATH")
+    log(
+        "remaining manual auth is intentional and NOT skipped silently: `gh auth login`, `hf auth login`, tokens; `pnpm install` can be rerun inside `.venv` PATH"
+    )
     log(f"selected backend: {selected_spec}")
     log(f"venv python: {python}")
     return 0

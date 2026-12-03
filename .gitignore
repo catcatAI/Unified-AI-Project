@@ -243,3 +243,6 @@ apps/web-live2d-viewer/js/shared-js/
 # artifact, not source.
 docs/api/
 .xpu_runtime/
+
+# Local bootstrap tools (standalone Node, get-pip, etc.)
+.tools/

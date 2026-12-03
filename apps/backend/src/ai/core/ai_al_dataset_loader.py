@@ -41,7 +41,14 @@ class AiAlDatasetLoader:
     # 锂定到仓库根，不跟 CWD 走：换个工作目录就在别处建一套 data 树
     DEFAULT_PATH = os.path.join(
         os.path.abspath(
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")
+            os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "..",
+                "..",
+                "..",
+                "..",
+                "..",
+            )
         ),
         "apps",
         "backend",

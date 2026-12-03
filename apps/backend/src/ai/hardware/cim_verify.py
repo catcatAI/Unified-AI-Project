@@ -553,12 +553,12 @@ def simulate_spine(
     one source per spine. The block was still unable to express a 1:2:4:8
     weight, because every column held the same number of cells.
     """
-    ngspice = find_ngspice()
-    if ngspice is None:
-        return {"status": "skipped", "reason": "ngspice_not_found"}
     devices = parse_devices(spice_text)
     if not devices:
         return {"status": "error", "reason": "no devices to simulate"}
+    ngspice = find_ngspice()
+    if ngspice is None:
+        return {"status": "skipped", "reason": "ngspice_not_found"}
 
     spines, err = _extract_spines(devices)
     if spines is None:
