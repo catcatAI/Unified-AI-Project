@@ -38,7 +38,7 @@ SCAN_ROOTS = (REPO_ROOT / "tests", REPO_ROOT / "apps" / "backend" / "tests")
 # installed in a dedicated CI job (dashboard-e2e) but not in the python job.
 # Judge "stale" by the module name being known-optional, not by whether it
 # happens to be importable in this runner.
-ALLOWLIST = frozenset({"ctypes.windll", "playwright.sync_api"})
+ALLOWLIST = frozenset({"ctypes.windll", "playwright.sync_api", "playwright", "ezdxf"})
 
 _PATCH_RE = re.compile(
     r"""(?:\bpatch|\bmonkeypatch\.setattr|\bsetattr)\(\s*["']([A-Za-z_][\w.]*)["']"""
@@ -102,7 +102,12 @@ def _scan_file(path: Path) -> List[Tuple[int, str]]:
     hits: List[Tuple[int, str]] = []
     for regex, kind, checker in (
         (_PATCH_RE, "patch", _stale_patch_target),
-        (_IMPORTORSKIP_RE, "importorskip", lambda d: not _is_module(d)),
+        (
+            _IMPORTORSKIP_RE,
+            "importorskip",
+            lambda d: not any(d == a or d.startswith(a + ".") for a in ALLOWLIST)
+            and not _is_module(d),
+        ),
     ):
         for match in regex.finditer(text):
             lineno = _line_of(text, match.start())
