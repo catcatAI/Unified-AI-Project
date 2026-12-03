@@ -52,6 +52,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+
 from scripts.probe_slot_memory_write_rule import store_shape
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1028,12 +1029,14 @@ def run(args: argparse.Namespace, stamp: str) -> Dict[str, Any]:
     # Store shape diagnostics: how many addresses, how focused the read is
     # Use the first dev episode encoded as tokens, same as evaluate() does
     from scripts.train_state_binding import encode_episode
+
     dev_episodes = splits["dev"][:1]  # just first episode
     encoded = encode_episode(table, dev_episodes[0])
     # Get the query tokens (at the query position, before the answer)
     # Convert to tensor as store_shape expects tensor with .shape
     # Use the same device as the core (device variable from run())
     import torch
+
     query_tokens = torch.tensor([encoded["query"]], dtype=torch.long, device=device)
     # Only compute store_shape for SlotMemoryCore (has write_rule and store)
     store = {}

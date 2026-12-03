@@ -15,8 +15,7 @@ sys.path.insert(0, str(REPO / "apps/backend/src"))
 
 import torch
 import torch.nn as nn
-
-from ai.ed3n.token_snn import TokenSNN, CharVocab, TokenConfig
+from ai.ed3n.token_snn import CharVocab, TokenConfig, TokenSNN
 
 LABELS = ["math", "logic", "knowledge", "reasoning", "neural_bridge", "none"]
 LABEL_TO_IDX = {l: i for i, l in enumerate(LABELS)}

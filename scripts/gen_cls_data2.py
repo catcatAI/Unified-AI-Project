@@ -14,11 +14,11 @@ REPO = Path("/home/cxuo/文件/GitHub/Unified-AI-Project")
 sys.path.insert(0, str(REPO / "apps/backend/src"))
 
 from ai.arithmetic.deterministic_router import (
-    try_math,
-    try_logic,
     try_knowledge,
-    try_reasoning,
+    try_logic,
+    try_math,
     try_neural_bridge,
+    try_reasoning,
 )
 
 TRAIN = REPO / "apps/backend/data/processed/core_train.jsonl"

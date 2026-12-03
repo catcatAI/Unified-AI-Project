@@ -37,8 +37,8 @@ from torch import nn
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
 from train_qwen_rmt_fact import ATTRS, entity  # noqa: E402
+from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 BASE = REPO / "data" / "models" / "qwen3-0.6b"

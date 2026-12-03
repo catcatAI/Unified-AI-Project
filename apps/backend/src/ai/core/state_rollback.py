@@ -29,10 +29,10 @@ from pathlib import Path
 from typing import Optional
 
 from ai.core.core_state import (
-    CoreState,
-    CoreStateError,
     META_FILENAME,
     TENSORS_FILENAME,
+    CoreState,
+    CoreStateError,
 )
 
 HISTORY_DIR = "history"

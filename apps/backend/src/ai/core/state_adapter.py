@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 import numpy as np
-
 from ai.core.core_state import CoreState
 from ai.core.ustate import UItem, UState
 

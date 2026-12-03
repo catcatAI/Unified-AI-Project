@@ -8,6 +8,7 @@ Train the model to format deterministic engine results as natural language.
 Input: question + engine result
 Output: natural language response
 """
+
 import json
 import random
 import sys
@@ -51,12 +52,14 @@ with open(TRAIN) as f:
             # Engine can answer: train model to format
             template = random.choice(FORMAT_TEMPLATES)
             formatted = template.format(result=result)
-            rows.append({
-                "input": prompt,
-                "output": formatted,
-                "source": "format",
-                "engine_result": result,
-            })
+            rows.append(
+                {
+                    "input": prompt,
+                    "output": formatted,
+                    "source": "format",
+                    "engine_result": result,
+                }
+            )
 
 random.shuffle(rows)
 split = int(len(rows) * 0.95)

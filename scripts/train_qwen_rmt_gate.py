@@ -310,7 +310,10 @@ def main() -> int:
     # Always save the final model for downstream evaluation.
     save = Path(args.save_dir)
     save.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "memory": args.memory, "slots": args.slots}, save / "adapter.pt")
+    torch.save(
+        {"state_dict": model.state_dict(), "memory": args.memory, "slots": args.slots},
+        save / "adapter.pt",
+    )
     tok.save_pretrained(str(save))
     print(f"saved to {save}")
 

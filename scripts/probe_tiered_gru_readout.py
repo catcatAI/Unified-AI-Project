@@ -49,7 +49,6 @@ sys.path.insert(0, str(REPO / "apps" / "backend" / "src"))
 
 import numpy as np
 import torch
-
 from ai.core.core_state import CoreState  # noqa: E402
 from ai.core.stateful_decoder import GRUCore  # noqa: E402
 from ai.core.tiered_state import TieredAdapter, TieredFormat  # noqa: E402
@@ -177,8 +176,7 @@ def main() -> int:
         "chance_level_unseen": unseen_rate <= 0.40,
         "verdict": verdict,
         "pre_registered": (
-            "seen >= 0.80 readable; unseen >= 0.75 compositional; "
-            "unseen <= 0.40 lookup table"
+            "seen >= 0.80 readable; unseen >= 0.75 compositional; " "unseen <= 0.40 lookup table"
         ),
         "seen_samples": seen_shown,
         "unseen_samples": unseen_shown,

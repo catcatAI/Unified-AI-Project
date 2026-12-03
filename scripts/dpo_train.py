@@ -26,7 +26,7 @@ OUT_REPORT = REPO / "data/intelligence_reports/tln_phase8.json"
 import sys
 
 sys.path.insert(0, str(REPO / "apps/backend/src"))
-from ai.ed3n.token_snn import TokenSNN, TokenVocab, TokenConfig
+from ai.ed3n.token_snn import TokenConfig, TokenSNN, TokenVocab
 
 
 def load_model(ckpt_path, device):

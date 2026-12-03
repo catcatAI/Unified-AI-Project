@@ -60,7 +60,9 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--adapter",
-        default=str(REPO / "data" / "artifacts" / "hf_upload" / "angela-qwen-rmt" / "adapter_sweet.pt"),
+        default=str(
+            REPO / "data" / "artifacts" / "hf_upload" / "angela-qwen-rmt" / "adapter_sweet.pt"
+        ),
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--seed", type=int, default=20261201)
@@ -82,9 +84,7 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
-    model = GatedQwenRMT(
-        base, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1))
-    )
+    model = GatedQwenRMT(base, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1)))
     model.load_state_dict(payload["state_dict"], strict=False)
     model = model.to(torch.device(args.device)).eval()
     read_len = model.slots * model.memory
@@ -121,12 +121,10 @@ def main() -> int:
         attr = [rng.choice(list(ATTRS)) for _ in range(args.facts)]
         val = [rng.choice(ATTRS[a]) for a in attr]
         teach1 = [
-            RELATIONS[a]["train"][0][0].format(e=e, a=a, v=v)
-            for e, a, v in zip(ent, attr, val)
+            RELATIONS[a]["train"][0][0].format(e=e, a=a, v=v) for e, a, v in zip(ent, attr, val)
         ]
         teach2 = [
-            RELATIONS[a]["train"][1][0].format(e=e, a=a, v=v)
-            for e, a, v in zip(ent, attr, val)
+            RELATIONS[a]["train"][1][0].format(e=e, a=a, v=v) for e, a, v in zip(ent, attr, val)
         ]
         ask = [RELATIONS[a]["train"][0][1].format(e=e, a=a) for e, a in zip(ent, attr)]
 
@@ -207,9 +205,11 @@ def main() -> int:
         "keys": report,
         "usable_key_functions": passed,
         "stage1_pass": bool(passed),
-        "centering": None
-        if args.no_center
-        else "leave-one-sample-out mean of write keys subtracted, then renormalised",
+        "centering": (
+            None
+            if args.no_center
+            else "leave-one-sample-out mean of write keys subtracted, then renormalised"
+        ),
         "pre_registered": "docs/06-project-management/CONTENT_ADDRESS_PREREG_2026-12-01.md §2.2, §2.4",
         "honest_note": (
             "S1-a is re-phrasing stability (different relation wording, same fact), "

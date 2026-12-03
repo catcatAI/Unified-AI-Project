@@ -27,8 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "apps" / "backend" / "src"))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from train_token_snn import fits, read_pairs  # noqa: E402
 from ai.ed3n.token_snn import TokenSNN, encode_ids  # noqa: E402
+from train_token_snn import fits, read_pairs  # noqa: E402
 
 
 def main() -> int:
@@ -120,7 +120,9 @@ def main() -> int:
         "teacher_top1_confidence_median": round(float(np.median(confidences)), 4),
         "top1_matches_gold_rate": round(top1_matches_gold / max(1, n_positions), 4),
         "gold_in_topk_rate": round(gold_in_topk / max(1, n_positions), 4),
-        "gold_prob_when_present_mean": round(float(np.mean(gold_prob_when_present)), 4) if gold_prob_when_present else 0.0,
+        "gold_prob_when_present_mean": (
+            round(float(np.mean(gold_prob_when_present)), 4) if gold_prob_when_present else 0.0
+        ),
         "n_with_gold_in_topk": gold_in_topk,
         "n_top1_matches_gold": top1_matches_gold,
     }

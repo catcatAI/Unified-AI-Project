@@ -32,7 +32,6 @@ sys.path.insert(0, str(REPO / "apps" / "backend" / "src"))
 
 import numpy as np
 import torch
-
 from ai.core.core_state import CoreState, CoreStateError  # noqa: E402
 from ai.core.stateful_decoder import GRUCore  # noqa: E402
 

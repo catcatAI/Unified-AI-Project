@@ -3,8 +3,10 @@
 # ANGELA-MATRIX: [L3] [α] [B] [L3]
 # =============================================================================
 """Chat with the fine-tuned Qwen model."""
+
 import sys
 from pathlib import Path
+
 import torch
 
 REPO = Path("/home/cxuo/文件/GitHub/Unified-AI-Project")
@@ -44,7 +46,9 @@ for q in questions:
             top_p=0.9,
             pad_token_id=tokenizer.eos_token_id,
         )
-    response = tokenizer.decode(outputs[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+    response = tokenizer.decode(
+        outputs[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True
+    )
     print(f"Q: {q}")
     print(f"A: {response.strip()}")
     print()

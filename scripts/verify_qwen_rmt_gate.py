@@ -27,11 +27,11 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "apps" / "backend" / "src"))
 
-from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
-from train_qwen_rmt_fact import fresh_fact  # noqa: E402
-from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 from peft import LoraConfig, get_peft_model  # noqa: E402
 from run_benchmarks import load_dataset, score_item  # noqa: E402
+from train_qwen_rmt_fact import fresh_fact  # noqa: E402
+from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
+from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 
 
 def main() -> int:
@@ -59,9 +59,7 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
-    model = GatedQwenRMT(
-        base, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1))
-    )
+    model = GatedQwenRMT(base, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1)))
     model.load_state_dict(payload["state_dict"], strict=False)
     model = model.to(torch.device(args.device))
     model.eval()

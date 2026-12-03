@@ -1,9 +1,9 @@
 """Tests for core/tools/web_search_tool.py — matches actual WebSearchTool API"""
 
 import json
+from urllib.parse import urlsplit
 
 import pytest
-from urllib.parse import urlsplit
 
 
 class TestWebSearchTool:

@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from ai.core.core_state import CoreState, CoreStateError
 from ai.core.state_rollback import HISTORY_DIR, rollback, save_with_history
 

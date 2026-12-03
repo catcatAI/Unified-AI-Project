@@ -189,6 +189,10 @@ def main() -> int:
             print("   請用 ./venv/bin/python scripts/report_intelligence.py（AGENTS.md）")
             return 2
 
+    from ai.meta.adapted_model import (
+        DIMENSIONS_ADAPTED,
+        adapted_composite,
+    )
     from ai.meta.intelligence import (
         DIMENSIONS,
         LADDER_NAMESPACES,
@@ -196,10 +200,6 @@ def main() -> int:
         Integrity,
         composite,
         is_core_backend,
-    )
-    from ai.meta.adapted_model import (
-        DIMENSIONS_ADAPTED,
-        adapted_composite,
     )
 
     print("統一智能報告（能力 × 來源 × 誠實度）")

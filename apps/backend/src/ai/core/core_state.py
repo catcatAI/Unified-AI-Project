@@ -46,9 +46,7 @@ META_FILENAME = "meta.json"
 TENSORS_FILENAME = "tensors.npz"
 # qwen_rmt: one frozen pretrained LM + RMT memory/write/read in the SAME
 # weights; its state is the written memory tensor (contract R1).
-MODEL_KINDS = frozenset(
-    {"gru", "slots", "snn", "ssm", "turnstore", "tokencache", "qwen_rmt"}
-)
+MODEL_KINDS = frozenset({"gru", "slots", "snn", "ssm", "turnstore", "tokencache", "qwen_rmt"})
 WEIGHTS_HASH_PREFIX = "sha256:"
 
 _META_REQUIRED = (

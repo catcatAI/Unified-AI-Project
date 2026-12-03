@@ -3,12 +3,14 @@
 # ANGELA-MATRIX: [L3] [α] [B] [L3]
 # =============================================================================
 """Fine-tune Qwen3-0.6B with LoRA on our QA data (manual training loop)."""
+
 import json
-import torch
 from pathlib import Path
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from peft import LoraConfig, get_peft_model, TaskType
+
+import torch
+from peft import LoraConfig, TaskType, get_peft_model
 from torch.utils.data import DataLoader, Dataset
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 REPO = Path("/home/cxuo/文件/GitHub/Unified-AI-Project")
 MODEL_DIR = REPO / "data/models/qwen3-0.6b"
@@ -59,6 +61,7 @@ with open(TRAIN_DATA) as f:
 data = data[:2000]  # Limit for speed
 print(f"Using {len(data)} training examples")
 
+
 class QADataset(Dataset):
     def __init__(self, texts, tokenizer, max_length=256):
         self.texts = texts
@@ -83,6 +86,7 @@ class QADataset(Dataset):
             "attention_mask": attention_mask,
             "labels": input_ids.clone(),
         }
+
 
 dataset = QADataset(data, tokenizer)
 dataloader = DataLoader(dataset, batch_size=4, shuffle=True)

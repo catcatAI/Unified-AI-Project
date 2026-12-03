@@ -35,10 +35,9 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import torch
 from peft import LoraConfig, get_peft_model  # noqa: E402
-from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
-
 from train_qwen_rmt_fact import fresh_fact  # noqa: E402
 from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
+from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 
 
 def main() -> int:

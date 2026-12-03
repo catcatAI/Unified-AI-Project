@@ -113,6 +113,7 @@ def geometry(width: int) -> Dict[str, int]:
     """
     return {"slots": max(2, width // 2), "slot_dim": width, "value_dim": width}
 
+
 GATE_K = 8
 GATE_MARGIN = 0.15
 GATE_USABLE = 0.60
@@ -343,9 +344,7 @@ def run(args: argparse.Namespace) -> Dict[str, Any]:
 
     summary: Dict[str, Any] = {}
     for k in ks:
-        summary[f"k={k}"] = {
-            f"{rule}_mean": mean_of(rule, k) for rule in ARMS
-        }
+        summary[f"k={k}"] = {f"{rule}_mean": mean_of(rule, k) for rule in ARMS}
         summary[f"k={k}"]["blend_min"] = min_of("blend", k)
         summary[f"k={k}"]["content_min"] = min_of("content", k)
 
@@ -466,10 +465,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             f"ablated={row.get('ablated_mean')}"
         )
     gate = report["gate"]
-    print(f"gate: worst-seed content-blend = {gate.get('worst_seed_diff')} "
-          f"(need >= {GATE_MARGIN}) -> {gate.get('passes_margin')}")
-    print(f"usable: content k=8 min = {gate.get('content_k8_min')} "
-          f"(need >= {GATE_USABLE}) -> {gate.get('passes_usable')}")
+    print(
+        f"gate: worst-seed content-blend = {gate.get('worst_seed_diff')} "
+        f"(need >= {GATE_MARGIN}) -> {gate.get('passes_margin')}"
+    )
+    print(
+        f"usable: content k=8 min = {gate.get('content_k8_min')} "
+        f"(need >= {GATE_USABLE}) -> {gate.get('passes_usable')}"
+    )
     print(f"report: {path}")
     return 0
 

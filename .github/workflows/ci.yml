@@ -16,7 +16,7 @@ jobs:
           version: 8
       - uses: actions/setup-node@v5
         with:
-          node-version: 18
+          node-version: 22
           cache: "pnpm"
       - name: Install JS workspaces
         run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false --ignore-scripts
@@ -224,7 +224,7 @@ jobs:
           version: 8
       - uses: actions/setup-node@v5
         with:
-          node-version: 18
+          node-version: 22
           cache: "pnpm"
       - name: Install JS workspaces
         run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false --ignore-scripts

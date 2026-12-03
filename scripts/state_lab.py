@@ -268,7 +268,7 @@ class TokenLab(torch.nn.Module):
         for t in range(length):
             token = tokens[:, t]
             is_key = (token >= KEY0) & (token < KEY0 + N_KEYS)
-            is_value = (token >= VAL0)
+            is_value = token >= VAL0
             k_tok = keys[(token - KEY0).clamp(0, N_KEYS - 1)]  # [B, d]
             v_tok = values[(token - VAL0).clamp(0, N_VALUES - 1)]
 
@@ -282,9 +282,7 @@ class TokenLab(torch.nn.Module):
                 write = is_value.unsqueeze(-1)
                 predicted = torch.bmm(state, last_key.unsqueeze(-1)).squeeze(-1)
                 correction = (v_tok - predicted).unsqueeze(-1)
-                state = state + write.unsqueeze(-1) * torch.bmm(
-                    correction, last_key.unsqueeze(1)
-                )
+                state = state + write.unsqueeze(-1) * torch.bmm(correction, last_key.unsqueeze(1))
             elif self.arm in ("slots", "slots_hard"):
                 # projection here only adds a failure mode (it sat at 0.19 for
                 # k=16 with 48 slots after 400 steps), and the question this arm
@@ -598,20 +596,10 @@ def main() -> int:
                     )
 
     report = summarise(rows, [args.bar])
-    baseline = {
-        key: per_k
-        for key, per_k in report["cells"].items()
-        if key.startswith("none@")
-    }
-    recurrent = {
-        key: per_k for key, per_k in report["cells"].items() if key.startswith("gru@")
-    }
-    leak = max(
-        [c["mean"] for per_k in baseline.values() for c in per_k.values()] or [0.0]
-    )
-    delta_cap = {
-        d: report["capacity"].get(f"delta@d{d}", {}).get("capacity", 0) for d in widths
-    }
+    baseline = {key: per_k for key, per_k in report["cells"].items() if key.startswith("none@")}
+    recurrent = {key: per_k for key, per_k in report["cells"].items() if key.startswith("gru@")}
+    leak = max([c["mean"] for per_k in baseline.values() for c in per_k.values()] or [0.0])
+    delta_cap = {d: report["capacity"].get(f"delta@d{d}", {}).get("capacity", 0) for d in widths}
     additive_cap = {
         d: report["capacity"].get(f"additive@d{d}", {}).get("capacity", 0) for d in widths
     }
