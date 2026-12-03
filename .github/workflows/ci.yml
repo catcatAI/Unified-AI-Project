@@ -19,7 +19,7 @@ jobs:
           node-version: 18
           cache: "pnpm"
       - name: Install JS workspaces
-        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false --ignore-scripts
       - name: Lint (JS)
         run: pnpm lint:js
       - name: Type check (TS — web-dashboard 20 檔納入門禁)
@@ -227,9 +227,9 @@ jobs:
           node-version: 18
           cache: "pnpm"
       - name: Install JS workspaces
-        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false --ignore-scripts
       - name: Install the dashboard's dependencies
-        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile=false --ignore-scripts
         working-directory: apps/web-dashboard
       - uses: actions/setup-python@v6
         with:
