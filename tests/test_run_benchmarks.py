@@ -508,3 +508,29 @@ class TestGateAnchor:
             [tool.ItemResult(item_id="m2", passed=False, skipped=True)], passed=9, total=9
         )
         assert tool.check_gate([r], anchor) == 0
+
+    def test_wiki_anchor_keys_dropped_when_index_absent(self, tmp_path, monkeypatch):
+        """LOST_CORRECT must not charge wiki answers a clean clone cannot produce.
+
+        The knowledge anchor rows were recorded with the gitignored 199MB wiki
+        index. Without it (CI clean clone) those questions legitimately fail;
+        the accuracy floors still enforce capability, only LOST_CORRECT is
+        scoped to what the environment can answer.
+        """
+        p = tmp_path / "anchor.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "_scoring": tool.SCORING_MODE,
+                    "native/math": ["m1"],
+                    "native/knowledge": ["know-003"],
+                    "native/knowledge_mc": ["mc-016"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(tool, "REPO_ROOT", tmp_path)  # no data/knowledge/wiki.sqlite
+        loaded = tool.load_anchor(p)
+        assert loaded["native/math"] == ["m1"]
+        assert "native/knowledge" not in loaded
+        assert "native/knowledge_mc" not in loaded

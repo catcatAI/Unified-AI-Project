@@ -865,13 +865,54 @@ def load_anchor(path: Path = ANCHOR_PATH) -> Dict[str, Any]:
         return {}
     if not isinstance(raw, dict):
         return {}
+    # The knowledge rows of the anchor were recorded when the offline wiki
+    # index (gitignored derived data, 199MB, built by download+index scripts)
+    # was present. A clean CI clone has no index, so those items cannot be
+    # answered and LOST_CORRECT would fail for a missing *capability*, not a
+    # regression. Drop ONLY those keys; accuracy floors still apply and the
+    # math/routing/code anchors are untouched. Never silently rewrite the file.
+    wiki_db = REPO_ROOT / "data" / "knowledge" / "wiki.sqlite"
+    wiki_keys = ("native/knowledge", "native/knowledge_mc")
+    if not wiki_db.is_file():
+        print(
+            "anchor: offline wiki index absent — skipping wiki-dependent LOST_CORRECT "
+            "(accuracy floors still enforced)",
+            file=sys.stderr,
+        )
     anchor: Dict[str, Any] = {}
     for key, ids in raw.items():
-        if isinstance(key, str) and isinstance(ids, list):
-            anchor[key] = sorted({str(i) for i in ids})
-        elif isinstance(key, str) and key.startswith("_"):
+        if key.startswith("_"):
             anchor[key] = ids
+            continue
+        if isinstance(key, str) and isinstance(ids, list):
+            if not wiki_db.is_file() and key in wiki_keys:
+                continue
+            anchor[key] = sorted({str(i) for i in ids})
     return anchor
+
+
+def load_anchor_raw(path: Path = ANCHOR_PATH) -> Dict[str, Any]:
+    """Read the anchor verbatim for persistence (never drops keys).
+
+    ``load_anchor`` filters wiki keys for *enforcement* when the offline index
+    is absent. That filtered view must never be written back -- doing so would
+    violate the monotone anchor (錨只增不減) by deleting recorded items.
+    """
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: Dict[str, Any] = {}
+    for key, ids in raw.items():
+        if isinstance(ids, list):
+            out[key] = sorted({str(i) for i in ids})
+        elif key.startswith("_"):
+            out[key] = ids
+    return out
 
 
 def update_anchor(
@@ -884,6 +925,9 @@ def update_anchor(
     change, and the warning is what stops a looser rule from looking like a
     capability gain.
     """
+    # Merge into the RAW anchor so enforcement-only filtering never deletes
+    # recorded items when we rewrite the file (monotone anchor invariant).
+    anchor = load_anchor_raw(path)
     added = 0
     for r in all_results:
         if r.backend != "native":
