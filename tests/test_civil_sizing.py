@@ -131,6 +131,7 @@ class TestCivilHandlerMainFlow:
         assert "DXF" not in out
 
     def test_beam_dxf_still_works(self):
+        pytest.importorskip("ezdxf")  # optional: [full] extra, not [dev]
         out = self._handle("梁截面出圖 b=300 d=500")
         assert "DXF" in out and "✅" in out
 

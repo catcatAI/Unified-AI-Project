@@ -108,6 +108,16 @@ jobs:
             --ignore-vuln PYSEC-2026-3815 \
             --ignore-vuln PYSEC-2026-2447 \
             --ignore-vuln PYSEC-2026-3740
+      # core_train.jsonl is gitignored but generated in ~2s from TRACKED raw
+      # data. Tests that read it must not depend on a developer's local build
+      # artifacts. The distill corpus is NOT generated: it needs a GGUF teacher
+      # that CI does not have, so those tests skip honestly when it is absent.
+      - name: Generate derived data from tracked scripts
+        run: |
+          python scripts/prepare_core_training_data.py
+          python scripts/generate_association_100k.py --count 2000
+        env:
+          ANGELA_HARDWARE_PROFILE: high_performance_desktop
       - name: Tests (Python)
         # 2026-10-15: 承接 AGENTS 標準範圍（tests/ + apps/backend/tests/ +
         # apps/game-rpg/tests/）。此前 CI 只跑 tests/，backend/game 兩棵

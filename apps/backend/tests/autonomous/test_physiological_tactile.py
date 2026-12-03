@@ -465,10 +465,15 @@ class TestTrajectoryAnalyzer:
 
     def test_calculate_velocities(self, trajectory_analyzer: TrajectoryAnalyzer) -> None:
         """Test velocity calculation."""
-        # Add points with known spacing
-        trajectory_analyzer.add_point(0, 0)
-        trajectory_analyzer.add_point(100, 0)
-        trajectory_analyzer.add_point(200, 0)
+        # Explicit timestamps: relying on datetime.now() is flaky on fast
+        # clocks (Python 3.14 can return identical timestamps within a call),
+        # which made dt==0 and silently dropped a segment.
+        from datetime import datetime, timedelta
+
+        t0 = datetime(2026, 1, 1, 0, 0, 0)
+        trajectory_analyzer.add_point(0, 0, timestamp=t0)
+        trajectory_analyzer.add_point(100, 0, timestamp=t0 + timedelta(seconds=1))
+        trajectory_analyzer.add_point(200, 0, timestamp=t0 + timedelta(seconds=2))
 
         velocities = trajectory_analyzer._calculate_velocities()
 

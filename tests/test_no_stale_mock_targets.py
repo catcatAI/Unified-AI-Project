@@ -34,7 +34,11 @@ SCAN_ROOTS = (REPO_ROOT / "tests", REPO_ROOT / "apps" / "backend" / "tests")
 
 # Targets that only exist on one platform and are therefore guarded by an
 # explicit platform check + pytest.skip() in the test that uses them.
-ALLOWLIST = frozenset({"ctypes.windll"})
+# importorskip() is the CORRECT pattern for optional test deps that are
+# installed in a dedicated CI job (dashboard-e2e) but not in the python job.
+# Judge "stale" by the module name being known-optional, not by whether it
+# happens to be importable in this runner.
+ALLOWLIST = frozenset({"ctypes.windll", "playwright.sync_api"})
 
 _PATCH_RE = re.compile(
     r"""(?:\bpatch|\bmonkeypatch\.setattr|\bsetattr)\(\s*["']([A-Za-z_][\w.]*)["']"""
