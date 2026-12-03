@@ -217,7 +217,7 @@ def _get_onnx_encoder():
 
 def _tokens(s: str) -> List[str]:
     stop = {"what", "is", "the", "of", "are", "there", "a", "an", "to", "in", "on"}
-    return [w for w in re.findall(r"[a-z]+", s.lower()) if w not in stop]
+    return [w for w in re.findall(r"[a-z]+|[\u4e00-\u9fff]+", s.lower()) if w not in stop]
 
 
 def _features(s: str, dim: int = _DIM) -> np.ndarray:
