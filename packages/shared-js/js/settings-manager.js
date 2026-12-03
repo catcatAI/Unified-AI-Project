@@ -53,7 +53,7 @@ class SettingsManager {
       if (!Object.prototype.hasOwnProperty.call(current, part)) {
         return defaultValue
       }
-      current = current[part]
+      current = Object.getOwnPropertyDescriptor(current, part)?.value
     }
 
     return current !== undefined ? current : defaultValue
@@ -83,7 +83,7 @@ class SettingsManager {
           writable: true,
         })
       }
-      current = current[part]
+      current = Object.getOwnPropertyDescriptor(current, part)?.value
     }
 
     const lastPart = parts[parts.length - 1]
