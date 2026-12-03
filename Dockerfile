@@ -3,7 +3,7 @@
 # =============================================================================
 
 # Stage 1: Build stage
-FROM python:3.11-slim as builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /app
 
@@ -22,7 +22,7 @@ COPY configs ./configs
 RUN pip install --no-cache-dir --prefix=/install .[standard]
 
 # Stage 2: Production stage
-FROM python:3.11-slim as production
+FROM python:3.11-slim AS production
 
 # Install curl for HEALTHCHECK (builder curl not copied to production)
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
