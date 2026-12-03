@@ -25,7 +25,7 @@
     "format:js": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
     "check": "pre-commit run --all-files",
     "bootstrap": "cd apps/backend && python3 -c \"import sys; sys.path.insert(0, 'src'); from core.system.bootstrap.bootstrap_manager import get_bootstrap_manager; get_bootstrap_manager().run_full_bootstrap()\"",
-    "setup": "pnpm install && cd apps/backend && pip install -e \".[standard]\" && cd ../..",
+    "setup": "python3 scripts/bootstrap.py --profile full",
     "build": "pnpm build:desktop",
     "build:desktop": "pnpm --filter angela-desktop-electron build",
     "health-check": "python3 scripts/utils/health_check.py"

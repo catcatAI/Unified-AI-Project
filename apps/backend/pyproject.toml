@@ -76,6 +76,8 @@ ml = [
   "torchvision>=0.18.0",
   "sentence-transformers>=2.2.0",
   "transformers>=4.41.0",
+  # QwenRMT/GatedQwenRMT adapters (scripts/train_qwen_rmt_gate.py, probe_*.py).
+  "peft",
   # transformers 5.x requires hub <2; hub 2.x breaks its import. The
   # multilingual sentence-transformer encoder therefore falls back to the
   # shipped ONNX encoder in this install — probe_paraphrase.py records which
@@ -92,6 +94,8 @@ data = [
   "pandas",
   "scikit-learn>=1.8.0",
   "textblob>=0.17.0",
+  # Parquet datasets for scripts/prepare_core_corpus.py and AL data pipelines.
+  "pyarrow",
 ]
 # Audio (TTS) + desktop/vision perception (screen control, OCR).
 # (edge-tts lives in BASE — it is imported eagerly by core/art/real_edge_tts.py)

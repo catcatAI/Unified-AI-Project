@@ -8,21 +8,32 @@
 git clone https://github.com/catcatAI/Unified-AI-Project.git
 cd Unified-AI-Project
 
-# (Recommended) Setup and activate Python virtual environment (.venv)
-python -m venv .venv
-# On Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# On macOS/Linux:
-source .venv/bin/activate
+# One-command environment bootstrap. Creates .venv, bootstraps pip without
+# system pip/python3-venv, installs a selected backend tier + missing packages,
+# JS workspace deps, Playwright Chromium, HF CLI, standalone Node when possible,
+# and best-effort ngspice. No manual step-by-step install on redeploy.
+python3 scripts/bootstrap.py --profile full
+# Other profiles: base | standard | dev | full | custom
+# python3 scripts/bootstrap.py --profile dev --no-node
+# python3 scripts/bootstrap.py --profile custom --extras ml,vector,data,media,browser,docs
+# python3 scripts/bootstrap.py --profile full --print   # show selected backend spec
+# Or: python3 scripts/setup_project.sh  /  scripts\setup_project.bat  /  pnpm setup
 
-# Install Python backend dependencies (run from repo root). Pick ONE tier:
-pip install -e "apps/backend"            # Quick start: lightweight (numpy backend, no torch/vector DB)
-# pip install -e "apps/backend[standard]"  # Full features: torch embeddings + ChromaDB + media + GPU + cache
-# pip install -e "apps/backend[dev]"       # Developer: standard + pytest/black/mypy/pre-commit toolchain
+# (Recommended) activate after bootstrap:
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
 
-# Install JS workspace dependencies (use npx if pnpm is not installed globally)
-npx pnpm install --no-frozen-lockfile
-npx pnpm approve-builds --all
+# Granular pip tiers are still available if you prefer manual installs:
+# pip install -e "apps/backend"            # lightweight numpy backend
+# pip install -e "apps/backend[standard]"  # full runtime features
+# pip install -e "apps/backend[dev]"       # standard + test/lint toolchain
+# pip install -e "apps/backend[full]"      # everything
+# pip install -e "apps/backend[browser]"   # Playwright (+ `playwright install`)
+# pip install peft pyarrow playwright huggingface-hub
+
+# JS workspace dependencies can also be installed manually if pnpm is present:
+# npx pnpm install --no-frozen-lockfile
+# npx pnpm approve-builds --all
 
 # For local models, install Ollama
 # Windows: https://ollama.com/download/windows

@@ -242,6 +242,11 @@
       "referenced": true,
       "purpose": "L3-2 工具調用基準 — 硬件規格自適應（<50MB, <5s, 批量+sleep）"
     },
+    "bootstrap.py": {
+      "category": "tool",
+      "referenced": true,
+      "purpose": "One-command, profile-aware environment bootstrap."
+    },
     "build_angela_clay_model.py": {
       "category": "operations",
       "referenced": false,

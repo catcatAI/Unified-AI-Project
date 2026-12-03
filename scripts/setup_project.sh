@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 # Unified AI Project Linux/Mac 设置脚本
 
@@ -18,20 +19,14 @@ if ! command -v python3 &> /dev/null; then
     exit 1
 fi
 
-# 检查pnpm
-echo "检查pnpm..."
-if ! command -v pnpm &> /dev/null; then
-    echo "错误: 未找到pnpm。请先安装pnpm: npm install -g pnpm"
-    exit 1
-fi
-
-# 运行Python设置脚本
+# 自动建立/修复环境：.venv + pip + Python extras + Node/pnpm + Playwright + HF + ngspice(best effort)
+# 可选 profile：--profile base|standard|dev|full|custom；可选 extras：--extras ...；可选跳过：--no-node/--no-os/--no-playwright/...
 echo "运行自动化设置..."
-cd apps/backend
-python3 ../scripts/utils/init_config.py
-if [ $? -ne 0 ]; then
-    echo "错误: 自动化设置失败"
-    exit 1
+python3 scripts/bootstrap.py --profile full "$@"
+
+# 初始化配置（不覆盖已有用户配置）
+if [ -f scripts/utils/init_config.py ]; then
+    .venv/bin/python scripts/utils/init_config.py || { echo "错误: 自动化设置失败"; exit 1; }
 fi
 
 echo ""
