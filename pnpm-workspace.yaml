@@ -40,6 +40,9 @@ allowBuilds:
   electron-winstaller: true
   sharp: true
 
+neverBuiltDependencies:
+  - electron
+
 onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"
