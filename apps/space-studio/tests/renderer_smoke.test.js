@@ -91,9 +91,7 @@ test('Angela palette drives rose hair, blue eyes, and gold signature cue', () =>
   const strokeColors = calls
     .filter(([name]) => name === 'set:strokeStyle')
     .map(([, [color]]) => color)
-  const fillColors = calls
-    .filter(([name]) => name === 'set:fillStyle')
-    .map(([, [color]]) => color)
+  const fillColors = calls.filter(([name]) => name === 'set:fillStyle').map(([, [color]]) => color)
   assert.ok(strokeColors.includes('#69A9E8'), 'blue identity eye color missing')
   assert.ok(strokeColors.includes('#2a2320'), 'mouth should retain a dark outline')
   assert.ok(fillColors.includes('#E88DB8'), 'rose identity hair color missing')

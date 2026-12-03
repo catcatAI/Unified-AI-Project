@@ -141,30 +141,23 @@ A2 是整份設計的關鍵。A1 贏 A0 可能只因為多了一個條件變數�
 
 ### 6.1a 觀察 schema 修訂（2026-11-12，在任何資料寫入之前）
 
-第一版寫入器只存**答案**的長度與骨架，沒有存**輸入**的長度與主題；而 6.1
-的主要指標是「在**輸入長度桶 × 主題桶**同一分層內」計算。結果是：即使累積到
-2,000 回合，那份語料也無法做預註冊的分析，而且**無法事後回填**（輸入原文沒有
-被保存，這是刻意的）。因此在第一筆資料寫入之前把兩個欄位補上（schema `v=2`）：
+第一版寫入器只存**答案**的長度與骨架，沒有存**輸入**的長度與主題；而 6.1 的主要指標是「在**輸入長度桶 × 主題桶**同一分層內」計算。結果是：即使累積到 2,000 回合，那份語料也無法做預註冊的分析，而且**無法事後回填**（輸入原文沒有被保存，這是刻意的）。因此在第一筆資料寫入之前把兩個欄位補上（schema
+`v=2`）：
 
 - `in_len` / `in_len_bucket`：使用者訊息去空白後的字元數與桶號（桶界與輸出共用
   `length_bucket()`）。
-- `topic`：把**既有** `QueryClassifier` 的 `primary_type` 映到粗桶
-  （`math`／`knowledge`／`code`／`task`／`creative`／`social`／`media`／
+- `topic`：把**既有** `QueryClassifier` 的 `primary_type`
+  映到粗桶（`math`／`knowledge`／`code`／`task`／`creative`／`social`／`media`／
   `civil`／`other`／`unknown`）。沒有新分類器、沒有第二個意見；分類失敗就是
   `unknown`（缺標籤，不猜）。
 
-兩個欄位都只是標籤與長度，仍然不含原文；契約測試
-（`tests/ai/lifecycle/test_turn_observation.py`）釘住「記錄的鍵集合」裡沒有
-任何可以放文字的欄位。
+兩個欄位都只是標籤與長度，仍然不含原文；契約測試（`tests/ai/lifecycle/test_turn_observation.py`）釘住「記錄的鍵集合」裡沒有任何可以放文字的欄位。
 
-**算術後果（照實寫）**：6.1 的「每格 ≥ 200 回合」在 5 個長度桶 × 最多 10 個
-主題桶下，**最壞情況是 50 格、約 10,000 回合**；實際分布會更偏（少數格獨大），
-所以需要的回合數只會更多，不會更少。這個數字不是本輪改規則的理由——規則在跑之前
-寫死，不能因為「要跑很久」就放寬。就緒檢查
-`python3 scripts/observation_readiness.py` 會印出每一格的回合數與
-「insufficient sample」，並把 `v=1` 的舊記錄算成**不可分層**（不丟棄、不假裝）。
-它另外印出每個狀態欄位的**相異值數**：只有一個值的欄位不可能帶資訊。這一項只是
-診斷——6.1 的停止條件沒有列入它，所以它不改變就緒判定，但必須在跑之前看得見。
+**算術後果（照實寫）**：6.1 的「每格 ≥
+200 回合」在 5 個長度桶 × 最多 10 個主題桶下，**最壞情況是 50 格、約 10,000 回合**；實際分布會更偏（少數格獨大），所以需要的回合數只會更多，不會更少。這個數字不是本輪改規則的理由——規則在跑之前寫死，不能因為「要跑很久」就放寬。就緒檢查
+`python3 scripts/observation_readiness.py` 會印出每一格的回合數與「insufficient
+sample」，並把 `v=1`
+的舊記錄算成**不可分層**（不丟棄、不假裝）。它另外印出每個狀態欄位的**相異值數**：只有一個值的欄位不可能帶資訊。這一項只是診斷——6.1 的停止條件沒有列入它，所以它不改變就緒判定，但必須在跑之前看得見。
 
 ### 6.2 資料可用性稽核（2026-11-11 實測）
 
@@ -263,10 +256,10 @@ P5 需要「每一回合的（狀態，輸出結構）配對」。目前**沒有
 ```
 
 - 不記原文 → 就算外洩也還原不出對話；P5 的主要指標（長度／骨架）不需要文字。
-- `in_len_bucket` × `topic` 是 6.1 的分層鍵（schema `v=2` 才開始有；見 6.1a）。
-  在此之前寫下的 `v=1` 記錄不可分層，就緒檢查會如實算進去，不會丟掉。
-  就緒檢查：`python3 scripts/observation_readiness.py`（未達每格 200 回合即印
-  「insufficient sample」，並列出狀態欄位的覆蓋率）。
+- `in_len_bucket` × `topic` 是 6.1 的分層鍵（schema `v=2`
+  才開始有；見 6.1a）。在此之前寫下的 `v=1`
+  記錄不可分層，就緒檢查會如實算進去，不會丟掉。就緒檢查：`python3 scripts/observation_readiness.py`（未達每格 200 回合即印「insufficient
+  sample」，並列出狀態欄位的覆蓋率）。
 - `user_move`
   是**這一回合使用者訊息**的標籤（question／request／repair／statement／empty），在分析時讀成「上一個回答的下一步」：因此 continue／repair／end 可以在讀取端算出來，日誌永遠 append-only、不必回頭改寫。
 - `state` 是 `get_al_state()` 的八個可觀測欄位；缺值保持
@@ -281,40 +274,36 @@ P5 需要「每一回合的（狀態，輸出結構）配對」。目前**沒有
 
 ### 8.6 因果問句的棄權（2026-11-11 預先註冊，先寫再量）
 
-**要修的行為**：`why`／`為什麼` 問句問的是**解釋**，不是屬性值。現況三條
-路徑都會回非解釋：
+**要修的行為**：`why`／`為什麼`
+問句問的是**解釋**，不是屬性值。現況三條路徑都會回非解釋：
 
-| 輸入                      | 現況                                                    | 生產者         |
-| ------------------------- | ------------------------------------------------------- | -------------- |
-| `天空為什麼是藍色的?`     | `蓝色。`                                                | `semantic-qa`  |
-| `為什麼天空是藍的？`      | `顏色是藍色。`                                          | `knowledge`    |
-| `Why is the sky blue?`    | `Blue Sky is a 1994 drama movie. …`                     | `knowledge`    |
+| 輸入                   | 現況                                | 生產者        |
+| ---------------------- | ----------------------------------- | ------------- |
+| `天空為什麼是藍色的?`  | `蓝色。`                            | `semantic-qa` |
+| `為什麼天空是藍的？`   | `顏色是藍色。`                      | `knowledge`   |
+| `Why is the sky blue?` | `Blue Sky is a 1994 drama movie. …` | `knowledge`   |
 
-`semantic-qa` 檢索到的是「天空是什麼顏色」的配對；`route_knowledge` 回的是
-屬性 `blue`；百科層取到的是同詞但不相關的句子。三者都是**自信的非答案**。
+`semantic-qa` 檢索到的是「天空是什麼顏色」的配對；`route_knowledge` 回的是屬性
+`blue`；百科層取到的是同詞但不相關的句子。三者都是**自信的非答案**。
 
 **規則（一般性，不是針對題目）**：
 
-1. 因果問句（`為什麼／为什么／為何／为何／原因／why`）不得由「回傳裸屬性／
-   實體」的查表路徑回答；精選庫的屬性、最高級、曆法、換算查表一律跳過。
+1. 因果問句（`為什麼／为什么／為何／为何／原因／why`）不得由「回傳裸屬性／實體」的查表路徑回答；精選庫的屬性、最高級、曆法、換算查表一律跳過。
 2. 檢索型答案（百科層、語義 QA）只有在答案句本身帶**因果證據**
    （`because`／`due to`／`因此`／`所以`／`導致`…）時才可採用；否則棄權。
-3. 棄權走**既有**信封，不新增管線：native 聊天路徑由
-   `_fb_honest_refusal` 回 `metadata["abstain"]`（`route=fallback`，
-   宣告層＝surface）。
+3. 棄權走**既有**信封，不新增管線：native 聊天路徑由 `_fb_honest_refusal` 回
+   `metadata["abstain"]`（`route=fallback`，宣告層＝surface）。
 4. 有生成後端時不變：仍是 `_try_knowledge` 先讓位給生成器（既有契約）。
 
 **通過條件（量測前固定）**：
 
-- **P1 誠實**：上表三條輸入在 native 下都必須是棄權信封
-  （`abstain != null`），不得回屬性／實體。
+- **P1 誠實**：上表三條輸入在 native 下都必須是棄權信封（`abstain != null`），不得回屬性／實體。
 - **P2 不迴歸**：`knowledge` 正確數 ≥ 8/15；`knowledge_mc` = 40/40；
   `math`／`routing` 正確數不得下降（同一條 strict 評分）。
 - **P3 泛化**：未參與開發的因果問句（`Why does ice float on water?`、
-  `Why do leaves look green?`）在 native 下必須棄權；非因果的屬性問句
-  （`What color is the sky?`）仍必須答對。
-- **P4 宣告一致**：`audit_placement.py` 維持 7/7；棄權句宣告為 surface，
-  不得記成 knowledge。
+  `Why do leaves look green?`）在 native 下必須棄權；非因果的屬性問句（`What color is the sky?`）仍必須答對。
+- **P4 宣告一致**：`audit_placement.py`
+  維持 7/7；棄權句宣告為 surface，不得記成 knowledge。
 - 不改資料集、不改錨、不改及格線、不改評分規則。
 
 **量測指令**（strict，前後同一條）：
@@ -326,49 +315,48 @@ P5 需要「每一回合的（狀態，輸出結構）配對」。目前**沒有
 
 **量測結果（2026-11-11，同一條指令，before → after）**：
 
-| 檢查 | 結果 |
-| --- | --- |
-| P1 `天空為什麼是藍色的?` | `蓝色。`（`semantic-qa`）→ **棄權信封** `{v:1, reason:no_answer, tier:honest}`，`route=fallback` |
-| P1 `為什麼天空是藍的？` | `顏色是藍色。`（`knowledge`）→ **棄權信封** |
-| P1 `Why is the sky blue?` | `Blue Sky is a 1994 drama movie. …`（`knowledge`）→ **棄權信封**（英文文案） |
-| P2 `knowledge` | 8/15 → **8/15**（correct 8／wrong 5／abstain 2，未變） |
-| P2 `knowledge_mc` | 40/40 → **40/40** |
-| P2 `math`／`routing` | 32/40、10/10 → **32/40、10/10**（未變） |
-| P3 `Why does ice float on water?`／`Why do leaves look green?` | **棄權** |
-| P3 `What color is the sky?`／`天空是什麼顏色？` | **`blue`／`blue`**（照常回答） |
-| P4 `audit_placement.py` | 7/7 → **7/7**；該句 declared＝surface、actual＝surface |
-| 全量測試 | **9,809 passed / 107 skipped / 0 failed** |
+| 檢查                                                           | 結果                                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| P1 `天空為什麼是藍色的?`                                       | `蓝色。`（`semantic-qa`）→ **棄權信封** `{v:1, reason:no_answer, tier:honest}`，`route=fallback` |
+| P1 `為什麼天空是藍的？`                                        | `顏色是藍色。`（`knowledge`）→ **棄權信封**                                                      |
+| P1 `Why is the sky blue?`                                      | `Blue Sky is a 1994 drama movie. …`（`knowledge`）→ **棄權信封**（英文文案）                     |
+| P2 `knowledge`                                                 | 8/15 → **8/15**（correct 8／wrong 5／abstain 2，未變）                                           |
+| P2 `knowledge_mc`                                              | 40/40 → **40/40**                                                                                |
+| P2 `math`／`routing`                                           | 32/40、10/10 → **32/40、10/10**（未變）                                                          |
+| P3 `Why does ice float on water?`／`Why do leaves look green?` | **棄權**                                                                                         |
+| P3 `What color is the sky?`／`天空是什麼顏色？`                | **`blue`／`blue`**（照常回答）                                                                   |
+| P4 `audit_placement.py`                                        | 7/7 → **7/7**；該句 declared＝surface、actual＝surface                                           |
+| 全量測試                                                       | **9,809 passed / 107 skipped / 0 failed**                                                        |
 
-**照實記**：`knowledge` 那 15 題裡沒有 `why` 問句，所以這個套件分數不會變
-——變的是同一條聊天路徑上的行為（P1/P3 用預先寫好的輸入直接呼叫
-`_handle_chat_request` 量，不另外造題進資料集）。這一輪不動分數、不動及格
-線：系統分仍 **6.41／10**、核心分仍 **0.00／10**。
+**照實記**：`knowledge` 那 15 題裡沒有 `why`
+問句，所以這個套件分數不會變——變的是同一條聊天路徑上的行為（P1/P3 用預先寫好的輸入直接呼叫
+`_handle_chat_request`
+量，不另外造題進資料集）。這一輪不動分數、不動及格線：系統分仍
+**6.41／10**、核心分仍 **0.00／10**。
 
 ### 8.7 切片 B：Space host 開場 → 交棒（2026-11-11 落地）
 
 **改了什麼**（`apps/space-studio/`，沒有新依賴、沒有建置步驟）：
 
-| 檔案 | 職責 |
-| --- | --- |
-| `src/chat_bridge.js` | `POST /api/v1/chat/unified`；成功才回 `{text, route, backend, abstain}`，失敗只回 `{ok:false, reason}`（`offline`／`http_<status>`／`invalid_response`／`empty_response`／`empty_message`） |
-| `src/handoff.js` | `closed → opening → open` 狀態機；`host` 說開場句，排程後 `main` 說交棒句，`open` 之後 `canChat()` 才為 true |
-| `src/main.js`／`index.html` | 「主持人開場」按鈕、交棒前停用輸入框、逐回合顯示 `route`／`backend`／「棄權」 |
+| 檔案                        | 職責                                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/chat_bridge.js`        | `POST /api/v1/chat/unified`；成功才回 `{text, route, backend, abstain}`，失敗只回 `{ok:false, reason}`（`offline`／`http_<status>`／`invalid_response`／`empty_response`／`empty_message`） |
+| `src/handoff.js`            | `closed → opening → open` 狀態機；`host` 說開場句，排程後 `main` 說交棒句，`open` 之後 `canChat()` 才為 true                                                                                |
+| `src/main.js`／`index.html` | 「主持人開場」按鈕、交棒前停用輸入框、逐回合顯示 `route`／`backend`／「棄權」                                                                                                               |
 
 **驗收（可重跑）**：
 
-- `cd apps/space-studio && node --test` → **154 passed / 0 failed**（新增 17 條：
-  bridge 9 條、handoff 8 條）。
+- `cd apps/space-studio && node --test` → **154 passed / 0
+  failed**（新增 17 條：bridge 9 條、handoff 8 條）。
 - 真的起後端（`uvicorn … --port 8123`）用瀏覽器同等請求驗過：
   - `OPTIONS /api/v1/chat/unified`（`Origin: http://127.0.0.1:5174`）→ **200**，
     `access-control-allow-origin: *`；
   - `POST`（`chat_bridge` 的欄位：`message`／`user_id`／`tenant_id`／
     `persona_id`／`client_id`／`session_id`／`role_id`）→
-    `{'response': '答案是 100。', 'backend': 'knowledge_pipeline',
-    'route': 'knowledge', 'abstain': None}`（本機有雲端後端時 `route` 會是
-    `llm`，來源照實顯示）。
-- 全量測試 **9,809 passed / 107 skipped / 0 failed**；`check_fact_gates.py`
-  ALL PASS；`check_generated_docs.py` 乾淨。
+    `{'response': '答案是 100。', 'backend': 'knowledge_pipeline', 'route': 'knowledge', 'abstain': None}`（本機有雲端後端時
+    `route` 會是 `llm`，來源照實顯示）。
+- 全量測試 **9,809 passed / 107 skipped / 0 failed**；`check_fact_gates.py` ALL
+  PASS；`check_generated_docs.py` 乾淨。
 
-**照實記**：這一輪只加「回合的來源」與「交棒前不能聊天」，沒有增加任何智能
-分數；核心分仍 **0.00／10**。切片 B 的用處是讓 P5 的配對開始有第二個真實
-回合來源，不是宣告能力提升。
+**照實記**：這一輪只加「回合的來源」與「交棒前不能聊天」，沒有增加任何智能分數；核心分仍
+**0.00／10**。切片 B 的用處是讓 P5 的配對開始有第二個真實回合來源，不是宣告能力提升。

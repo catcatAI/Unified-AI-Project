@@ -1,10 +1,10 @@
 /* Angela identity cues for the existing Live2D viewer shell. */
 :root {
-  --angela-rose: #E88DB8;
-  --angela-eye: #69A9E8;
-  --angela-ivory: #FFF8F0;
-  --angela-teal: #4D9A91;
-  --angela-gold: #C9A44C;
+  --angela-rose: #e88db8;
+  --angela-eye: #69a9e8;
+  --angela-ivory: #fff8f0;
+  --angela-teal: #4d9a91;
+  --angela-gold: #c9a44c;
 }
 
 #top-bar,

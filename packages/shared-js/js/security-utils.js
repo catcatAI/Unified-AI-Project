@@ -185,7 +185,9 @@ class SecurityUtils {
     if (stripTags) {
       // Parse first, then extract text; regex tag stripping is unsafe.
       const doc = new DOMParser().parseFromString(html, 'text/html')
-      doc.querySelectorAll('script,style,iframe,object,embed,svg,math').forEach((node) => node.remove())
+      doc
+        .querySelectorAll('script,style,iframe,object,embed,svg,math')
+        .forEach((node) => node.remove())
       return doc.documentElement.textContent || ''
     }
 

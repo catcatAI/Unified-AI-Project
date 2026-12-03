@@ -6,14 +6,14 @@
 
 ## 0. 兩個 repo 不一樣（不是同一個模型換標題）
 
-|              | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned) | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)   |
-| ------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 機制         | 標準 PEFT LoRA（r=16、alpha=32、q/k/v/o_proj），**無 state**                      | LoRA（r=8、q/v_proj）＋ `mem`/`mem_write`/`mem_readout`，**state 在權重內** |
-| 上傳權重大小 | 18.4MB（`adapter_model.safetensors`）                                             | 12.68MB（`adapter.pt`）                                                     |
-| key 數       | 224 個 lora key、0 個 mem key                                                     | 118 個 tensor（lora＋mem＋`mem_gate`），3,314,689 參數（pre-gate 版 116／3,313,664）                                     |
+|              | [`Lin023/tln-qwen3-finetuned`](https://huggingface.co/Lin023/tln-qwen3-finetuned) | [`Lin023/angela-qwen-rmt`](https://huggingface.co/Lin023/angela-qwen-rmt)                  |
+| ------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 機制         | 標準 PEFT LoRA（r=16、alpha=32、q/k/v/o_proj），**無 state**                      | LoRA（r=8、q/v_proj）＋ `mem`/`mem_write`/`mem_readout`，**state 在權重內**                |
+| 上傳權重大小 | 18.4MB（`adapter_model.safetensors`）                                             | 12.68MB（`adapter.pt`）                                                                    |
+| key 數       | 224 個 lora key、0 個 mem key                                                     | 118 個 tensor（lora＋mem＋`mem_gate`），3,314,689 參數（pre-gate 版 116／3,313,664）       |
 | 載入方式     | `PeftModel.from_pretrained`                                                       | 必須用 `GatedQwenRMT` wrapper（`scripts/train_qwen_rmt_gate.py`；pre-gate 檔用 `QwenRMT`） |
-| 建立時間     | 2026-11-25（HF 頁面的「Updated / 22」是修改時間與下載數，不是版本）               | 2026-11-29                                                                  |
-| 用途         | 早期一般 LoRA 微調                                                                | 一份模型＋state 的里程碑；現行 sweet held-out 29/30 vs 零/隨機 0           |
+| 建立時間     | 2026-11-25（HF 頁面的「Updated / 22」是修改時間與下載數，不是版本）               | 2026-11-29                                                                                 |
+| 用途         | 早期一般 LoRA 微調                                                                | 一份模型＋state 的里程碑；現行 sweet held-out 29/30 vs 零/隨機 0                           |
 
 > 兩者都用同一個 base
 > `Qwen/Qwen3-0.6B`，所以**容易誤以為是同一個東西**；差別在於有沒有 RMT
@@ -55,10 +55,11 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 ```
 
 > **2026-12-01 修正**：上傳的 `adapter_config.json` 原本把
-> `base_model_name_or_path` 寫成本機絕對路徑（`/home/cxuo/…/data/models/qwen3-0.6b`），
-> 其他機器用 `PeftModel.from_pretrained` 會解析失敗。已改為 `Qwen/Qwen3-0.6B`
-> 並重新上傳（commit `d9c88e97`，README 同步 `fae24b55`）；以 hub 檔案重新載入驗證
-> 224 個 LoRA key 已就位。
+> `base_model_name_or_path`
+> 寫成本機絕對路徑（`/home/cxuo/…/data/models/qwen3-0.6b`），其他機器用
+> `PeftModel.from_pretrained` 會解析失敗。已改為 `Qwen/Qwen3-0.6B`
+> 並重新上傳（commit `d9c88e97`，README 同步
+> `fae24b55`）；以 hub 檔案重新載入驗證 224 個 LoRA key 已就位。
 
 ## 2. `Lin023/angela-qwen-rmt`（RMT adapter，Qwen3-0.6B 同一份模型內的 state）
 
@@ -68,24 +69,27 @@ hf download Lin023/tln-qwen3-finetuned --local-dir data/models/tln-qwen3-finetun
 | HF model card      | [`README.md`](https://huggingface.co/Lin023/angela-qwen-rmt/blob/main/README.md)（含 GitHub 回_link）                                                                                                                                                    |
 | 建立時間           | 2026-11-29                                                                                                                                                                                                                                               |
 | 基底模型           | `Qwen/Qwen3-0.6B`（base 凍結；LoRA `r=8, alpha=16, target=q_proj/v_proj`）                                                                                                                                                                               |
-| 本地來源           | 現行 `data/artifacts/sweep/f3_packed/adapter.pt`（上傳為 `adapter_sweet.pt`）；舊代號版 `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（皆 12.68MB）                                                                                                                |
+| 本地來源           | 現行 `data/artifacts/sweep/f3_packed/adapter.pt`（上傳為 `adapter_sweet.pt`）；舊代號版 `data/artifacts/angela_qwen_rmt_adapter/adapter.pt`（皆 12.68MB）                                                                                                |
 | 完整 checkpoint    | `data/models/angela_qwen_rmt/model.pt`（2.3GB，本地 only，不上傳）                                                                                                                                                                                       |
 | 產生腳本（GitHub） | 現行 [`scripts/train_qwen_rmt_fact.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt_fact.py)；舊版 [`scripts/train_qwen_rmt.py`](https://github.com/catcatAI/Unified-AI-Project/blob/main/scripts/train_qwen_rmt.py) |
 
 ### 檔案清單
 
-| 檔案                                                               | 說明                                                                                            |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| **`adapter_sweet.pt`**（現行）                                      | 甜蜜點 adapter（sweep `f3_packed`）；fact 留出 29/30、正式題 65/65 非空、32/65 正確（knowledge 11/15、math 18/40、code 3/10）；SHA-256 `852066b4…2409eb8` |
-| `adapter_gate.pt`（superseded） | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2` |
-| `adapter_slots4.pt`（**實驗，非現行**） | 分槽寫入（`slots=4`）修正多筆共存：R4 6→**25/30**、R2 12→27；但 CORR 7→1/30、R4 out-of-set 1→14/30，預登記第三條不成立，故不取代 sweet；SHA-256 `14eaf94d…139d91`；詳見 `docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md` |
-| `adapter_fact_v2.pt`（superseded）                                 | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48`               |
-| `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                                   |
-| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                                        |
-| `README.md`                                                        | model card：載入配方、實測 gate、限制                                                           |
-| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                                          |
+| 檔案                                                               | 說明                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`adapter_sweet.pt`**（現行）                                     | 甜蜜點 adapter（sweep `f3_packed`）；fact 留出 29/30、正式題 65/65 非空、32/65 正確（knowledge 11/15、math 18/40、code 3/10）；SHA-256 `852066b4…2409eb8`                                                                         |
+| `adapter_gate.pt`（superseded）                                    | 學到的 read gate；正式題 65/65 非空、26/65 正確，fact 留出 26/30；SHA-256 `38220408…e37617aeb2`                                                                                                                                   |
+| `adapter_slots4.pt`（**實驗，非現行**）                            | 分槽寫入（`slots=4`）修正多筆共存：R4 6→**25/30**、R2 12→27；但 CORR 7→1/30、R4 out-of-set 1→14/30，預登記第三條不成立，故不取代 sweet；SHA-256 `14eaf94d…139d91`；詳見 `docs/06-project-management/SLOT_WRITE_FIX_2026-12-01.md` |
+| `adapter_fact_v2.pt`（superseded）                                 | 自然事實＋不同關係句式；原模板 30/30、留出關係句式 28/30；SHA-256 `9a95b60c…bf48`                                                                                                                                                 |
+| `adapter_fact.pt`（superseded）                                    | 自然事實單一句式；整合 gate 30/30、留出 20/30                                                                                                                                                                                     |
+| `adapter.pt`（superseded）                                         | 36 字代號 CE 版；合成回想 26/30，但真 state 破壞自然問答                                                                                                                                                                          |
+| `README.md`                                                        | model card：載入配方、實測 gate、限制                                                                                                                                                                                             |
+| `tokenizer.json` / `tokenizer_config.json` / `chat_template.jinja` | 訓練時使用的 Qwen tokenizer（不可與專案 32k BPE 混用）                                                                                                                                                                            |
 
-> 2026-11-30 起 HF 現行為 `adapter_sweet.pt`（甜蜜點 `f3_packed`，`f3_packed_verify.json` 兩面 gate PASS）；`adapter_gate.pt` 與 fact 系列皆 superseded，保留供對照。改裝模型分 4.31→4.94 見 `docs/06-project-management/ADAPTED_MODEL_SCORE_2026-11-29.md` §7。
+> 2026-11-30 起 HF 現行為 `adapter_sweet.pt`（甜蜜點
+> `f3_packed`，`f3_packed_verify.json` 兩面 gate PASS）；`adapter_gate.pt`
+> 與 fact 系列皆 superseded，保留供對照。改裝模型分 4.31→4.94 見
+> `docs/06-project-management/ADAPTED_MODEL_SCORE_2026-11-29.md` §7。
 
 ### 載入配方（必須照做，否則 state 失效）
 

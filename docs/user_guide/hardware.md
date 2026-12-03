@@ -24,15 +24,16 @@
 
 ## 推理裝置：預設 CPU，XPU 為實驗性
 
-> **正式版不承諾硬體加速推理**：硬體加速推理（CUDA/ROCm/Metal）未驗證、列為不支援項；
-> Intel XPU 是**實驗性**路徑，實測可用但不在支援範圍內。預設設定可在純 CPU 上完整執行。
+> **正式版不承諾硬體加速推理**：硬體加速推理（CUDA/ROCm/Metal）未驗證、列為不支援項；Intel
+> XPU 是**實驗性**路徑，實測可用但不在支援範圍內。預設設定可在純 CPU 上完整執行。
 
-- 裝置由 `core/system/config/compute_device.py` 的 `resolve_torch_device()` 解析
-  （明確可用的裝置 → `xpu` > `cuda` > `cpu`），每個功能再由
-  `compute.<feature>.mode`（`auto`／`on`／`off`）決定是否使用加速器；`off` 一律回 CPU，
-  不會因為偵測到加速器就擅自使用。
-- 2026-11-05 實測（Intel Arc B570，torch 2.14.1+xpu）：token-SNN 訓練以 `device=xpu` 可跑；
-  CLIP 文字編碼 64 條 0.013s（CPU 0.125s）、影像 0.028s（CPU 0.165s），輸出 cosine
+- 裝置由 `core/system/config/compute_device.py` 的 `resolve_torch_device()`
+  解析（明確可用的裝置 → `xpu` > `cuda` > `cpu`），每個功能再由
+  `compute.<feature>.mode`（`auto`／`on`／`off`）決定是否使用加速器；`off`
+  一律回 CPU，不會因為偵測到加速器就擅自使用。
+- 2026-11-05 實測（Intel Arc B570，torch 2.14.1+xpu）：token-SNN 訓練以
+  `device=xpu` 可跑；CLIP 文字編碼 64 條 0.013s（CPU 0.125s）、影像 0.028s（CPU
+  0.165s），輸出 cosine
   1.000000；GARDEN 的稀疏 Hebbian 更新在 XPU 上反而慢約 7 倍，因此預設仍為 CPU。
 - 本地 LLM（Ollama/llama.cpp）本身的 GPU
   offload 由該服務自行管理，不受本專案控制；本專案對其僅做 HTTP 呼叫。

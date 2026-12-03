@@ -161,14 +161,13 @@ state-container，只 stdlib+numpy+core_state）：
 
 > **範圍更正（2026-12-01）**：上面這一條只對 `state_adapter.py`
 > 成立——它用**固定 universe**，vocabulary 內建在規格裡。後來的
-> `tiered_state.py`（B1 修法）改用 `hash(key,value)` 支援任意未見值，
-> hash 是單向的，所以 **tensor 本身不足以解碼**；codebook 現在是可匯出的
-> 容器內容（`codebook_version`＋format 綁定＋sha256 checksum，
-> `TieredAdapter.save()/open()` 寫在 `meta.json`／`tensors.npz` 旁的
-> `codebook.json`）。所以現況是「**目錄級可攜**」，不是
-> 「tensor 單獨可攜」；碰撞也不再被靜默合一，而是掛 `container:collision`
-> 或直接拒解。詳見 `STATE_LAB_RESULTS_2026-12-01.md` §13 與
-> `open_research_tasks.json` 的 `container-codebook-portability`。
+> `tiered_state.py`（B1 修法）改用 `hash(key,value)`
+> 支援任意未見值，hash 是單向的，所以
+> **tensor 本身不足以解碼**；codebook 現在是可匯出的容器內容（`codebook_version`＋format 綁定＋sha256
+> checksum， `TieredAdapter.save()/open()` 寫在 `meta.json`／`tensors.npz` 旁的
+> `codebook.json`）。所以現況是「**目錄級可攜**」，不是「tensor 單獨可攜」；碰撞也不再被靜默合一，而是掛
+> `container:collision` 或直接拒解。詳見 `STATE_LAB_RESULTS_2026-12-01.md`
+> §13 與 `open_research_tasks.json` 的 `container-codebook-portability`。
 
 連同 u-state/rollback/core_state 共 **34 測試過**，分層 gate ALL PASS。
 

@@ -3,9 +3,9 @@
 > The user names their own Angela. Everything that can _speak_ about the
 > instance — the system prompt, the reflex answers, the subtitle, the TTS
 > greeting, the chat panel — must use that name. The workshop host (露茜法埃拉 /
-> Lucifaella) receives the user and hands over a personal Angela. Persona context
-> supplements, but never replaces, the underlying AI identity; quotes/examples are
-> optional tone references, not scripted or default answers.
+> Lucifaella) receives the user and hands over a personal Angela. Persona
+> context supplements, but never replaces, the underlying AI identity;
+> quotes/examples are optional tone references, not scripted or default answers.
 
 ANGELA-MATRIX: [L2-L4] [βγ] [A/B] [L0-L11]
 
@@ -60,23 +60,27 @@ a request keeps that user's name.
 
 `core/persona/lucifaella.py` holds the character:
 
-| Field | Value                                         |
-| ----- | --------------------------------------------- |
-| Character ID/version | `angela.lucifaella@1.0.0`, based on `angela.core@1.0.0` |
-| Identity | Angela AI character edition; persona context does not replace model identity |
-| Role | Angel Workshop public-facing host and mascot (看板娘) |
-| Setting | The workshop reception area is fictional role context, not a real address or authority |
+| Field                | Value                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| Character ID/version | `angela.lucifaella@1.0.0`, based on `angela.core@1.0.0`                                |
+| Identity             | Angela AI character edition; persona context does not replace model identity           |
+| Role                 | Angel Workshop public-facing host and mascot (看板娘)                                  |
+| Setting              | The workshop reception area is fictional role context, not a real address or authority |
 
 Two rules shape the implementation.
 
-**A character is optional prompt context, not a script or replacement identity.**
-The underlying assistant remains Angela AI; role and personality context may
-influence tone but cannot override model identity, actual capabilities, safety
-rules, or the user's task. Quote examples are not required or verbatim responses.
+**A character is optional prompt context, not a script or replacement
+identity.** The underlying assistant remains Angela AI; role and personality
+context may influence tone but cannot override model identity, actual
+capabilities, safety rules, or the user's task. Quote examples are not required
+or verbatim responses.
 
-**The character may not claim more than the system can do.** Older profile fields such as a 12% stake, twelve agents, and a named vendor as the base model are not canonical facts. Do not inject them as real ownership, staff, or implementation details.
-The persona block states factuality limits explicitly, so the model does not sell an
-unimplemented feature or imply a legal/financial right that does not exist:
+**The character may not claim more than the system can do.** Older profile
+fields such as a 12% stake, twelve agents, and a named vendor as the base model
+are not canonical facts. Do not inject them as real ownership, staff, or
+implementation details. The persona block states factuality limits explicitly,
+so the model does not sell an unimplemented feature or imply a legal/financial
+right that does not exist:
 
 ```
 界線（不得違反）：
@@ -105,26 +109,32 @@ The handover is an **event**, not a string swap: `perform_handover()` writes the
 name _and_ the persona state together, so an instance can never be named while
 still presenting itself as the workshop host (or the other way round).
 
-| Persona state | Prompt block                                                                                                                           |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`        | Angela AI with optional Lucifaella host context, limits, and non-verbatim tone guidance |
+| Persona state | Prompt block                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `host`        | Angela AI with optional Lucifaella host context, limits, and non-verbatim tone guidance                                                                |
 | `handover`    | Angela AI remains the underlying identity; `{name}` is the user's primary Angela instance, and Lucifaella is a callable workshop host, not the subject |
 
 ## 5. Templates and persona quotes are examples, not answers
 
-The response-template library (`ai/memory/templates_data.json`) and persona quote lists are not the AI's identity. They may provide optional context where the active model path supports it; they must not override the user's task or become an automatic fixed answer. In particular, signature lines are never injected as required Lucifaella replies. Any no-model fallback must be clearly a system fallback, not presented as a model-generated response.
+The response-template library (`ai/memory/templates_data.json`) and persona
+quote lists are not the AI's identity. They may provide optional context where
+the active model path supports it; they must not override the user's task or
+become an automatic fixed answer. In particular, signature lines are never
+injected as required Lucifaella replies. Any no-model fallback must be clearly a
+system fallback, not presented as a model-generated response.
 
 The template layer may provide context to a model where supported, but is not
-permitted to replace normal AI generation with a fixed persona answer. The current
-Lucifaella integration's greeting/error response compatibility methods return no
-scripted response. Degraded-mode system fallback remains distinct from a
-model-generated response.
+permitted to replace normal AI generation with a fixed persona answer. The
+current Lucifaella integration's greeting/error response compatibility methods
+return no scripted response. Degraded-mode system fallback remains distinct from
+a model-generated response.
 
-Historical template behavior (documented for context; verify before relying on it):
+Historical template behavior (documented for context; verify before relying on
+it):
 
-| Situation                                   | Behaviour                                                                                                                                                                                                        |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a language model is available               | character/persona content is contextual guidance only; the assistant generates a response for the request |
+| Situation                                   | Behaviour                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| a language model is available               | character/persona content is contextual guidance only; the assistant generates a response for the request                            |
 | no model available (offline / unified-only) | use a truthful system fallback for the failure state; do not describe it as model-generated or use persona quotes as default answers |
 
 The layers themselves (social / keyword / emotion / pattern / matcher) now

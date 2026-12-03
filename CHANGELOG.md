@@ -15,15 +15,43 @@ and this project adheres to
 
 ### Added
 
-- **tiered_state compositional encoding（容器 codebook 可攜性 B1 修）**（2026-12-01）：將 tiered_state 的 slot 編碼從 opaque pair-hash（hash(key,value) 作為單一不透明碼）改為 compositional 分開存儲：base+1 = key_hash，base+2 = value_hash。PER_SLOT=8 布局不變，無 tensor 維度變化。CODEBOOK_VERSION 升至 2（keys/values 格式）。解碼時 key_hash 和 value_hash 獨立解析，碰撞/未解析分別處理。codebook 以 keys/values 格式匯出/匯入，隨容器目錄一起存儲。12 個測試全部通過，flake8/black/isort 清。probe_tiered_gru_readout.py unseen_rate 仍 0.0（GRU reader 走 key_token→value_token shortcut，不讀 state；記錄於 STATE_LAB_RESULTS §13.4 作為架構限制）。
+- **tiered_state compositional
+  encoding（容器 codebook 可攜性 B1 修）**（2026-12-01）：將 tiered_state 的 slot 編碼從 opaque
+  pair-hash（hash(key,value) 作為單一不透明碼）改為 compositional 分開存儲：base+1
+  = key_hash，base+2 =
+  value_hash。PER_SLOT=8 布局不變，無 tensor 維度變化。CODEBOOK_VERSION 升至 2（keys/values 格式）。解碼時 key_hash 和 value_hash 獨立解析，碰撞/未解析分別處理。codebook 以 keys/values 格式匯出/匯入，隨容器目錄一起存儲。12 個測試全部通過，flake8/black/isort 清。probe_tiered_gru_readout.py
+  unseen_rate 仍 0.0（GRU reader 走 key_token→value_token
+  shortcut，不讀 state；記錄於 STATE_LAB_RESULTS §13.4 作為架構限制）。
 
-- **GatedQwenRMT 內容定址＋命中覆寫＋LRU**（2026-12-01）：將 GatedQwenRMT slots>1 的寫入規則從確定性 round-robin 改為內容定址：通過 slot_key_proj 將寫入塊的 hidden states 投影為 per-slot key，餘弦相似度 ≥ 0.9 視為 hit（就地覆寫/rebind），否則填入第一個空槽，槽滿則 LRU 淘汰。per-slot key 與 LRU 計數器作為 no-grad buffer 存儲。基於 state_lab 發現：per-slot overwrite 保留容量（k=8 → 0.963），而 decay-every-key 會喪失容量（k=8 → 0.188）。新增 --slots CLI 參數（預設 1，與歷史適配器位元相容）。訓練在 CPU 上太慢、XPU 上反復 DEVICE_LOST，未能完成 end-to-end 驗證。
+- **GatedQwenRMT 內容定址＋命中覆寫＋LRU**（2026-12-01）：將 GatedQwenRMT
+  slots>1 的寫入規則從確定性 round-robin 改為內容定址：通過 slot_key_proj 將寫入塊的 hidden
+  states 投影為 per-slot key，餘弦相似度 ≥
+  0.9 視為 hit（就地覆寫/rebind），否則填入第一個空槽，槽滿則 LRU 淘汰。per-slot
+  key 與 LRU 計數器作為 no-grad buffer 存儲。基於 state_lab 發現：per-slot
+  overwrite 保留容量（k=8 → 0.963），而 decay-every-key 會喪失容量（k=8 →
+  0.188）。新增 --slots
+  CLI 參數（預設 1，與歷史適配器位元相容）。訓練在 CPU 上太慢、XPU 上反復 DEVICE_LOST，未能完成 end-to-end 驗證。
 
-- **UState 治理門禁驗證（state-governance-u-state）**（2026-12-01）：`scripts/probe_ustate_conflict.py` 驗證 UState 衝突與 supersede 治理：矛盾事實被標示不確定 30/30 (≥0.80 門檻)，supersede 後舊值洩漏 0/30 (≤0.10 門檻)。新增腳本與門禁，done_when 條件皆通過。任務已從 `scripts/open_research_tasks.json` 移除。
+- **UState 治理門禁驗證（state-governance-u-state）**（2026-12-01）：`scripts/probe_ustate_conflict.py`
+  驗證 UState 衝突與 supersede 治理：矛盾事實被標示不確定 30/30
+  (≥0.80 門檻)，supersede 後舊值洩漏 0/30
+  (≤0.10 門檻)。新增腳本與門禁，done_when 條件皆通過。任務已從
+  `scripts/open_research_tasks.json` 移除。
 
-- **實驗審計完成（experiment-audit）**（2026-12-01）：P0 21 份歷史實驗報告量測有效性全部判定（19 份 OK、2 份 VOID 且結論已撤回），見 `docs/06-project-management/EXPERIMENT_AUDIT_RESULTS_2026-12-01.md`。新增 `scripts/check_experiment_audit.py` 機械門禁，三項 done_when 條件皆通過。任務已從 `scripts/open_research_tasks.json` 移除。
+- **實驗審計完成（experiment-audit）**（2026-12-01）：P0
+  21 份歷史實驗報告量測有效性全部判定（19 份 OK、2 份 VOID 且結論已撤回），見
+  `docs/06-project-management/EXPERIMENT_AUDIT_RESULTS_2026-12-01.md`。新增
+  `scripts/check_experiment_audit.py`
+  機械門禁，三項 done_when 條件皆通過。任務已從
+  `scripts/open_research_tasks.json` 移除。
 
-- **狀態寫入規則容量階梯完成（state-lab-write-rule）**（2026-12-01）：`state_lab` 從 0 開始量到寫入規則決定容量與 rebind。additive 在 d=32/k=32 recall 0.989 ≥ 0.90；rebind 模式下 additive 0.517 < 0.70、delta 1.000 ≥ 0.90；slots_hard（單槽定址＋命中覆寫）k=8 recall 0.963。同一規則已接進生產類 `SlotMemoryCore.write_rule="content"`（預設 blend、參數不變、逐位元不變），17 項行為測試通過。端到端分數未動（瓶頸在訓練/解碼而非寫規則）。詳見 `docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md`。任務已從 `scripts/open_research_tasks.json` 移除。
+- **狀態寫入規則容量階梯完成（state-lab-write-rule）**（2026-12-01）：`state_lab`
+  從 0 開始量到寫入規則決定容量與 rebind。additive 在 d=32/k=32 recall 0.989 ≥
+  0.90；rebind 模式下 additive 0.517 < 0.70、delta 1.000 ≥
+  0.90；slots_hard（單槽定址＋命中覆寫）k=8 recall 0.963。同一規則已接進生產類
+  `SlotMemoryCore.write_rule="content"`（預設 blend、參數不變、逐位元不變），17 項行為測試通過。端到端分數未動（瓶頸在訓練/解碼而非寫規則）。詳見
+  `docs/06-project-management/STATE_LAB_RESULTS_2026-12-01.md`。任務已從
+  `scripts/open_research_tasks.json` 移除。
 
 - **每個 key 的最後使用時間（路線圖 §70）**（2026-11-12）：§69 判定遺忘缺的是「多久沒用到」這個訊號，本輪補上。`GARDENEngine`
   新增 `_key_last_used` / `_use_ticks` / `_note_key_use()` /

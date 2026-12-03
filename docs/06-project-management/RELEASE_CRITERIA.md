@@ -93,17 +93,17 @@
 
 ## 正式版明確不支援項（正式版釋出時必須在文檔中明確列出）
 
-| 項目                                               | 狀態       | 替代方案                      | 文檔位置                         |
-| -------------------------------------------------- | ---------- | ----------------------------- | -------------------------------- |
-| COMMAND/設備控制（打開設置、調音量、開關 WiFi 等） | **不支援** | 無 handler，走 agent→LLM 降級 | docs/user_guide/unsupported.md   |
-| 實時音訊串流輸入/輸出                              | **不支援** | 僅支援離線檔案轉錄（whisper） | docs/user_guide/unsupported.md   |
-| 視頻通話/螢幕共享                                  | **不支援** | 無相關 handler                | docs/user_guide/unsupported.md   |
-| 多使用者並發會話隔離                               | **不支援** | 單用戶架構                    | docs/architecture/limitations.md |
-| 分散式部署/多節點協同                              | **不支援** | 單機部署                      | docs/architecture/limitations.md |
+| 項目                                               | 狀態       | 替代方案                           | 文檔位置                         |
+| -------------------------------------------------- | ---------- | ---------------------------------- | -------------------------------- |
+| COMMAND/設備控制（打開設置、調音量、開關 WiFi 等） | **不支援** | 無 handler，走 agent→LLM 降級      | docs/user_guide/unsupported.md   |
+| 實時音訊串流輸入/輸出                              | **不支援** | 僅支援離線檔案轉錄（whisper）      | docs/user_guide/unsupported.md   |
+| 視頻通話/螢幕共享                                  | **不支援** | 無相關 handler                     | docs/user_guide/unsupported.md   |
+| 多使用者並發會話隔離                               | **不支援** | 單用戶架構                         | docs/architecture/limitations.md |
+| 分散式部署/多節點協同                              | **不支援** | 單機部署                           | docs/architecture/limitations.md |
 | 硬體加速推理（CUDA/ROCm/Metal）                    | **不支援** | 未驗證／不承諾；Intel XPU 為實驗性 | docs/user_guide/hardware.md      |
-| 自動程式碼生成/修改專案代碼                        | **不支援** | 僅支援代碼解析/分析           | docs/user_guide/unsupported.md   |
-| 資料庫直接操作（SQL 執行）                         | **不支援** | 僅支援向量/記憶體查詢         | docs/user_guide/unsupported.md   |
-| 系統級權限操作（sudo、驅動安裝）                   | **不支援** | 僅用戶空間操作                | docs/user_guide/unsupported.md   |
+| 自動程式碼生成/修改專案代碼                        | **不支援** | 僅支援代碼解析/分析                | docs/user_guide/unsupported.md   |
+| 資料庫直接操作（SQL 執行）                         | **不支援** | 僅支援向量/記憶體查詢              | docs/user_guide/unsupported.md   |
+| 系統級權限操作（sudo、驅動安裝）                   | **不支援** | 僅用戶空間操作                     | docs/user_guide/unsupported.md   |
 
 ## 迭代規則
 
