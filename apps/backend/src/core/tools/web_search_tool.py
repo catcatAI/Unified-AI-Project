@@ -171,7 +171,18 @@ class WebSearchTool:
             if not href_m:
                 continue
             url = href_m.group(1)
-            if url.startswith("/") or "duckduckgo.com" in url or not url.startswith("http"):
+            try:
+                parsed_url = urllib.parse.urlsplit(url)
+                host = (parsed_url.hostname or "").lower().rstrip(".")
+            except ValueError:
+                continue
+            if (
+                url.startswith("/")
+                or parsed_url.scheme not in ("http", "https")
+                or not host
+                or host == "duckduckgo.com"
+                or host.endswith(".duckduckgo.com")
+            ):
                 continue
             cls_m = self._CLASS_ATTR_RE.search(attrs)
             is_result = bool(cls_m and "result-link" in cls_m.group(1))

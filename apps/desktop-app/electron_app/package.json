@@ -20,7 +20,10 @@
     "prebuild:mac": "python3 ../../../scripts/sync_shared_js.py --surface desktop",
     "prebuild:linux": "python3 ../../../scripts/sync_shared_js.py --surface desktop"
   },
-  "author": "Angela AI Development Team",
+  "author": {
+    "name": "Angela AI Development Team",
+    "email": "noreply@users.noreply.github.com"
+  },
   "license": "MIT",
   "engines": {
     "node": ">=18.0.0"
@@ -76,7 +79,9 @@
         "AppImage",
         "deb"
       ],
-      "category": "Utility"
+      "category": "Utility",
+      "maintainer": "Angela AI Development Team <noreply@users.noreply.github.com>"
     }
-  }
+  },
+  "homepage": "https://github.com/catcatAI/Unified-AI-Project"
 }

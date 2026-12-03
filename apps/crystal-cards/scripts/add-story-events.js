@@ -7,6 +7,7 @@ const stories = gc.cards.filter((c) => c.card_type === '劇情節點卡')
 
 const esc = (s) =>
   (s || '')
+    .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .replace(/[\n\r]/g, ' ')
     .slice(0, 80)

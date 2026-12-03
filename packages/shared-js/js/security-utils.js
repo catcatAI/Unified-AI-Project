@@ -183,8 +183,10 @@ class SecurityUtils {
     }
 
     if (stripTags) {
-      // 移除所有 HTML 标签
-      return html.replace(/<[^>]*>/g, '')
+      // Parse first, then extract text; regex tag stripping is unsafe.
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      doc.querySelectorAll('script,style,iframe,object,embed,svg,math').forEach((node) => node.remove())
+      return doc.documentElement.textContent || ''
     }
 
     // 使用白名单过滤 HTML

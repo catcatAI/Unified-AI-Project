@@ -92,7 +92,12 @@ class TestDdgParserRegression:
         tool = self._tool_with_html(monkeypatch, self.HTML)
         results = tool._ddg_search("台北天氣", 5)
         urls = [r["url"] for r in results]
-        assert not any("duckduckgo.com" in u for u in urls)
+        assert not any(
+            (__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(u).hostname or "").endswith(
+                "duckduckgo.com"
+            )
+            for u in urls
+        )
         assert not any(u.startswith("/") for u in urls)
         assert all(len(r["title"]) >= 2 for r in results)
 

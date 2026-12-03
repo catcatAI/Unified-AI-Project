@@ -228,7 +228,7 @@ class TestRunResearchPipeline:
         assert r["n_fetched"] == 1
         assert any("2,000" in f for f in r["facts"])
         assert "【關鍵事實】" in r["answer"]
-        assert "brave.com" in r["answer"]
+        assert "https://brave.com/brave/search/api/pricing" in r["answer"]
 
     def test_fetch_failure_falls_back_to_snippet(self, monkeypatch):
         import core.tools.research_pipeline as rp

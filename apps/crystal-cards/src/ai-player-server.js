@@ -49,9 +49,9 @@ class AIPlayerServer {
             res.writeHead(200, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify(state))
           })
-          .catch((err) => {
-            res.writeHead(500)
-            res.end(JSON.stringify({ error: err.message }))
+          .catch((_err) => {
+            res.writeHead(500, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ error: 'state retrieval failed' }))
           })
         return
       }
@@ -67,12 +67,12 @@ class AIPlayerServer {
                 res.writeHead(200, { 'Content-Type': 'application/json' })
                 res.end(JSON.stringify(result))
               })
-              .catch((err) => {
-                res.writeHead(500)
-                res.end(JSON.stringify({ error: err.message }))
+              .catch((_err) => {
+                res.writeHead(500, { 'Content-Type': 'application/json' })
+                res.end(JSON.stringify({ error: 'action failed' }))
               })
           } catch (e) {
-            res.writeHead(400)
+            res.writeHead(400, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify({ error: 'Invalid JSON' }))
           }
         })

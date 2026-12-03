@@ -686,7 +686,10 @@ class TestGoogleDriveIntegration:
         svc = GoogleDriveService()
         url = svc.get_auth_url()
         assert isinstance(url, str)
-        assert "accounts.google.com" in url
+        assert (
+            __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(url).hostname
+            == "accounts.google.com"
+        )
 
     def test_drive_repl_command_handler_exists(self):
         """REPL /drive 命令存在"""

@@ -19,7 +19,6 @@ Coverage:
 """
 
 import json
-import tempfile
 
 import pytest
 from ai.ed3n.dictionary_layer import DictionaryLayer, get_dictionary, reset_dictionary_singleton
@@ -96,22 +95,22 @@ def test_resolve_concepts_prefers_real_surface():
 # ---------------------------------------------------------------------------
 
 
-def test_next_key_id_persisted():
+def test_next_key_id_persisted(tmp_path):
     dl = DictionaryLayer()
     dl.grow("cat", "貓", 0.6)
-    p = tempfile.mktemp(suffix=".json")
-    dl.export_to_json(p)
-    data = json.load(open(p, encoding="utf-8"))
+    p = tmp_path / "dictionary.json"
+    dl.export_to_json(str(p))
+    data = json.loads(p.read_text(encoding="utf-8"))
     assert "next_key_id" in data and isinstance(data["next_key_id"], int)
 
 
-def test_next_key_id_restored_on_import():
+def test_next_key_id_restored_on_import(tmp_path):
     dl = DictionaryLayer()
     dl.grow("cat", "貓", 0.6)
-    p = tempfile.mktemp(suffix=".json")
-    dl.export_to_json(p)
+    p = tmp_path / "dictionary.json"
+    dl.export_to_json(str(p))
     dl2 = DictionaryLayer()
-    dl2.import_from_json(p)
+    dl2.import_from_json(str(p))
     # Next grown key must not collide with imported ids.
     new_key = dl2.grow("dog", "狗", 0.6)
     assert new_key not in dl.entries

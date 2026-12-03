@@ -31,4 +31,4 @@ async def web_search_history(limit: int = 20) -> Dict[str, Any]:
         return {"ok": True, "count": len(items), "history": items}
     except Exception as e:
         logger.warning("web-search history read failed: %s", e, exc_info=True)
-        return {"ok": False, "count": 0, "history": [], "error": str(e)}
+        return {"ok": False, "count": 0, "history": [], "error": "web history unavailable"}

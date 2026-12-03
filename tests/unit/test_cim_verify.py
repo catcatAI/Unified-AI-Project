@@ -471,6 +471,7 @@ class TestRunDrcAndExtractBranches:
             return SimpleNamespace(stdout=stdout, stderr="")
 
         monkeypatch.setattr(cim_verify, "find_magic", lambda: "/usr/bin/magic")
+        monkeypatch.setattr(cim_verify, "find_magic_tech", lambda: Path("."))
         monkeypatch.setattr(
             cim_verify,
             "subprocess",
@@ -482,6 +483,7 @@ class TestRunDrcAndExtractBranches:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.setattr(cim_verify, "find_magic", lambda: "/usr/bin/magic")
+        monkeypatch.setattr(cim_verify, "find_magic_tech", lambda: tmp_path)
 
         def run(*_args, **_kwargs):
             raise subprocess.TimeoutExpired(cmd="magic", timeout=900)
@@ -554,6 +556,7 @@ class TestSpineGateWithFakeNgspice:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         # This is the canonical parse_devices-empty path through simulate_spine.
+        self._install_fake_ngspice(monkeypatch, "")
         outcome = simulate_spine("* nothing", (1, 2), tmp_path)
         assert outcome == {"status": "error", "reason": "no devices to simulate"}
 

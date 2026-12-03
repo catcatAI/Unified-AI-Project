@@ -87,7 +87,12 @@ async def llm_status() -> Dict[str, Any]:
         }
     except Exception as e:
         logger.warning("LLM status failed: %s", e, exc_info=True)
-        return {"available": False, "mode": "unknown", "backends": [], "error": str(e)}
+        return {
+            "available": False,
+            "mode": "unknown",
+            "backends": [],
+            "error": "LLM status unavailable",
+        }
 
 
 # Whitelist for persisted LLM settings (Desktop Settings → backend user.yaml).
@@ -118,7 +123,7 @@ async def llm_solution_rules_stats() -> Dict[str, Any]:
         return {"ok": True, **get_rule_store().stats()}
     except Exception as exc:
         logger.warning("solution rule stats unavailable: %s", exc)
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": "LLM solution rules unavailable"}
 
 
 def _get_path(d: Dict[str, Any], dotted: str):
@@ -283,4 +288,4 @@ async def llm_switch(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         return {"ok": False, "error": f"Backend '{backend_name}' not found", "available": available}
     except Exception as e:
         logger.warning("LLM switch failed: %s", e, exc_info=True)
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": "LLM operation failed"}

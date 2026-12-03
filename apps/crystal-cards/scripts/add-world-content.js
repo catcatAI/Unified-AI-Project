@@ -7,6 +7,7 @@ const allCards = gc.cards || []
 
 const esc = (s) =>
   (s || '')
+    .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .replace(/[\n\r]/g, ' ')
     .slice(0, 80)

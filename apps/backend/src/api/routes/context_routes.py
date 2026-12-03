@@ -167,4 +167,4 @@ async def context_memory_recent(limit: int = 10) -> Dict[str, Any]:
         return {"initialized": True, "memories": memories, "count": len(memories)}
     except Exception as e:
         logger.warning("Memory recent query failed: %s", e, exc_info=True)
-        return {"initialized": False, "memories": [], "error": str(e)}
+        return {"initialized": False, "memories": [], "error": "memory recall unavailable"}

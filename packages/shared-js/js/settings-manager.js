@@ -63,12 +63,16 @@ class SettingsManager {
    */
   async set(key, value) {
     const parts = key.split('.')
+    const forbidden = new Set(['__proto__', 'constructor', 'prototype'])
+    if (parts.length === 0 || parts.some((part) => forbidden.has(part))) {
+      throw new Error('Unsafe settings key')
+    }
     let current = this.settings
 
-    // Traverse to the parent object
+    // Traverse to the parent object, never mutating Object.prototype.
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i]
-      if (!(part in current)) {
+      if (!Object.prototype.hasOwnProperty.call(current, part)) {
         current[part] = {}
       }
       current = current[part]

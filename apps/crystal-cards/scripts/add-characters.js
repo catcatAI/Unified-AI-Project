@@ -88,7 +88,7 @@ const missing = allCards.filter(
 
 console.log(`Processing ${missing.length} characters...`)
 
-const esc = (s) => s.replace(/'/g, "\\'").replace(/[\n\r]/g, ' ')
+const esc = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\n\r]/g, ' ')
 
 // Build character entries
 const charEntries = missing.map((card) => {

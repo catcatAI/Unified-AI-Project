@@ -2346,7 +2346,7 @@ def _validate_input_or_400(user_message: str, chat_cfg: Dict[str, Any]) -> str:
     try:
         return _validate_and_truncate_input(user_message, chat_cfg)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail="invalid request") from exc
 
 
 def _detect_eda_followup(context: Dict[str, Any], history: List[Dict[str, Any]]) -> None:
@@ -3264,7 +3264,7 @@ async def _sse_finalize(task: "asyncio.Future", judge: Any) -> AsyncGenerator[st
         yield f"data: {json.dumps({'error': 'overall timeout'})}\n\n"
         return
     except Exception as exc:
-        yield f"data: {json.dumps({'error': str(exc)[:200]})}\n\n"
+        yield f"data: {json.dumps({'error': 'request failed'})}\n\n"
         return
     final_text = (result or {}).get("response_text", "")
     final_backend = (result or {}).get("backend", "unknown")

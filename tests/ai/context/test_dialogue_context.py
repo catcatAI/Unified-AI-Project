@@ -115,7 +115,7 @@ class TestDialogueContextManager:
         text = "Contact test@example.com or visit https://example.com on 2024-01-01"
         entities = mgr.extract_entities(text)
         assert "test@example.com" in entities
-        assert "https://example.com" in entities
+        assert "https://example.com" in entities and entities.count("https://example.com") == 1
         assert "2024-01-01" in entities
 
     def test_analyze_sentiment_positive(self):

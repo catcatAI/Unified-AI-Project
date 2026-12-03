@@ -51,7 +51,7 @@ async def run_upgrade_report(payload: Dict[str, Any] = Body(default={})) -> Dict
             }
         except Exception as exc:  # noqa: BLE001 — 端點必須回結構化錯誤
             logger.warning("upgrade report generation failed: %s", exc, exc_info=True)
-            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            return {"ok": False, "error": "upgrade report unavailable"}
 
 
 @router.get("/upgrade-report/latest")
@@ -76,4 +76,4 @@ async def latest_upgrade_report() -> Dict[str, Any]:
         }
     except Exception as exc:  # noqa: BLE001
         logger.warning("latest upgrade report unavailable: %s", exc, exc_info=True)
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        return {"ok": False, "error": "upgrade report unavailable"}
