@@ -69,7 +69,7 @@ class AxisSemanticAnchor:
         if norm_in == 0 or norm_anchor == 0:
             return 0.0
         dot = sum(a * b for a, b in zip(input_vector, self.semantic_vector))
-        return dot / (norm_in * norm_anchor)
+        return float(dot / (norm_in * norm_anchor))
 
 
 @dataclass

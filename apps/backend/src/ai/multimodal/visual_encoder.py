@@ -153,7 +153,7 @@ class VisualEncoder:
 
     def _color_histogram(self, arr: np.ndarray) -> list:
         """Per-channel color histogram (32 bins per channel)."""
-        hist = []
+        hist: list = []
         for c in range(3):
             channel = arr[:, :, c]
             h, _ = np.histogram(channel, bins=self.COLOR_BINS, range=(0, 255))

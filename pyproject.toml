@@ -115,6 +115,7 @@ module = [
     'faster_whisper.*',
     'spacy.*',
     'train_qwen_rmt',
+    'opentelemetry.instrumentation.fastapi',
 ]
 ignore_missing_imports = true
 

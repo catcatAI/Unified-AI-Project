@@ -421,13 +421,13 @@ class SharedLatentSpace:
 
         if is_positive:
             loss = cos_dist
-            grad_a = -(b_norm - cos_sim * a_norm) / max(np.linalg.norm(latent_a), 1e-8)
-            grad_b = -(a_norm - cos_sim * b_norm) / max(np.linalg.norm(latent_b), 1e-8)
+            grad_a = -(b_norm - cos_sim * a_norm) / max(float(np.linalg.norm(latent_a)), 1e-8)
+            grad_b = -(a_norm - cos_sim * b_norm) / max(float(np.linalg.norm(latent_b)), 1e-8)
         else:
             loss = max(0.0, margin - cos_dist)
             if loss > 0:
-                grad_a = (b_norm - cos_sim * a_norm) / max(np.linalg.norm(latent_a), 1e-8)
-                grad_b = (a_norm - cos_sim * b_norm) / max(np.linalg.norm(latent_b), 1e-8)
+                grad_a = (b_norm - cos_sim * a_norm) / max(float(np.linalg.norm(latent_a)), 1e-8)
+                grad_b = (a_norm - cos_sim * b_norm) / max(float(np.linalg.norm(latent_b)), 1e-8)
             else:
                 grad_a = np.zeros(self._latent_dim)
                 grad_b = np.zeros(self._latent_dim)

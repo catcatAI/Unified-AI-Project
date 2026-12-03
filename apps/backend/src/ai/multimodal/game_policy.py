@@ -154,7 +154,7 @@ class GamePolicy:
         """Layer Normalization"""
         mean = x.mean(axis=-1, keepdims=True)
         var = x.var(axis=-1, keepdims=True)
-        return (x - mean) / np.sqrt(var + eps)
+        return np.asarray((x - mean) / np.sqrt(var + eps))
 
     def set_intent(self, intent_embedding: np.ndarray):
         """設定意圖嵌入 (來自 L3/L4)"""
@@ -500,7 +500,7 @@ class GamePolicy:
         yhat = (Z - mean) / sigma
         dmean = dY.mean(axis=-1, keepdims=True)
         dvar = (dY * yhat).mean(axis=-1, keepdims=True)
-        return (dY - dmean - yhat * dvar) / sigma
+        return np.asarray((dY - dmean - yhat * dvar) / sigma)
 
     @staticmethod
     def _gelu_backward(dY: np.ndarray, A: np.ndarray) -> np.ndarray:
@@ -732,7 +732,7 @@ class GamePolicy:
         """逐行 softmax（批次用；_softmax 僅支援 1D）。"""
         x = x - x.max(axis=-1, keepdims=True)
         e = np.exp(x)
-        return e / e.sum(axis=-1, keepdims=True)
+        return np.asarray(e / e.sum(axis=-1, keepdims=True))
 
     def _evaluate_arrays(
         self, X: np.ndarray, Yc: np.ndarray, Yd: np.ndarray
