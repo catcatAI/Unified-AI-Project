@@ -1,0 +1,12 @@
+{
+  "generated_at": "2026-12-03T00:15:23",
+  "samples": 12,
+  "correct": {
+    "A_plain": "0/12",
+    "B_bm25": "0/12",
+    "C_state": "3/12"
+  },
+  "state_beats_bm25": true,
+  "pre_registered": "report all; if C<=B, state's value is not retrieval accuracy",
+  "core_score_changed": false
+}

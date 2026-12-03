@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-02T23:32:39",
+  "steps": 2000,
+  "samples": 30,
+  "lr": 0.003,
+  "dim": 192,
+  "train_pairs": 12,
+  "holdout_pairs": 4,
+  "chance": 0.25,
+  "seen_correct": "27/30",
+  "unseen_correct": "0/30",
+  "seen_rate": 0.9,
+  "unseen_rate": 0.0,
+  "gate_seen": true,
+  "gate_unseen": false,
+  "chance_level_unseen": true,
+  "verdict": "lookup-table: container stores a codebook pointer, not content",
+  "pre_registered": "seen >= 0.80 readable; unseen >= 0.75 compositional; unseen <= 0.40 lookup table",
+  "seen_samples": [
+    {
+      "key": "limit",
+      "gold": "coffee",
+      "pred": "coffee"
+    },
+    {
+      "key": "wakeup",
+      "gold": "friday",
+      "pred": "friday"
+    },
+    {
+      "key": "limit",
+      "gold": "tea",
+      "pred": "tea"
+    }
+  ],
+  "unseen_samples": [
+    {
+      "key": "pet",
+      "gold": "coffee",
+      "pred": "tea"
+    },
+    {
+      "key": "pet",
+      "gold": "coffee",
+      "pred": "tea"
+    },
+    {
+      "key": "pet",
+      "gold": "coffee",
+      "pred": "tea"
+    }
+  ],
+  "core_score_changed": false,
+  "seconds": 2.7
+}

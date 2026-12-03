@@ -1,0 +1,14 @@
+{
+  "generated_at": "2026-12-03T00:44:49",
+  "samples": 30,
+  "correct": {
+    "R1": "10/30",
+    "R2": "9/30",
+    "R4": "9/30",
+    "R6": "9/30",
+    "fact": "10/30"
+  },
+  "mean_question_seq_tokens": 11.5,
+  "pre_registered": "R4>=12, R1>=24, fact>=24 (R4 baseline 6/30 on sweet adapter)",
+  "core_score_changed": false
+}

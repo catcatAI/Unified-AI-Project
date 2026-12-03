@@ -1,0 +1,94 @@
+{
+  "generated_at": "2026-12-02T23:36:12",
+  "adapter": "/home/cxuo/.cache/huggingface/hub/models--Lin023--angela-qwen-rmt/snapshots/ec0787e24935a1a48a731a8319e3c4e6fcc7d2e3/adapter_sweet.pt",
+  "seed": 20261201,
+  "samples": 30,
+  "facts_per_session": 4,
+  "chance_top1": 0.25,
+  "keys": {
+    "mean": {
+      "retell_top1": "73/120",
+      "query_top1": "53/120",
+      "mean_intra_cos": 0.7729,
+      "mean_cross_cos": 0.7418,
+      "gap": 0.0312,
+      "tau_candidate": null,
+      "passes_pre_registered_gates": false
+    },
+    "last": {
+      "retell_top1": "61/120",
+      "query_top1": "32/120",
+      "mean_intra_cos": 0.7816,
+      "mean_cross_cos": 0.7563,
+      "gap": 0.0254,
+      "tau_candidate": null,
+      "passes_pre_registered_gates": false
+    },
+    "mean_c": {
+      "retell_top1": "69/120",
+      "query_top1": "53/120",
+      "mean_intra_cos": 0.2433,
+      "mean_cross_cos": 0.1103,
+      "gap": 0.133,
+      "tau_candidate": 0.177,
+      "passes_pre_registered_gates": false
+    },
+    "last_c": {
+      "retell_top1": "66/120",
+      "query_top1": "34/120",
+      "mean_intra_cos": 0.189,
+      "mean_cross_cos": 0.0757,
+      "gap": 0.1133,
+      "tau_candidate": 0.132,
+      "passes_pre_registered_gates": false
+    }
+  },
+  "usable_key_functions": [],
+  "stage1_pass": false,
+  "centering": "leave-one-sample-out mean of write keys subtracted, then renormalised",
+  "pre_registered": "docs/06-project-management/CONTENT_ADDRESS_PREREG_2026-12-01.md §2.2, §2.4",
+  "honest_note": "S1-a is re-phrasing stability (different relation wording, same fact), not cos(k,k)=1 self-identification. No training was performed. The *_c spaces were added AFTER the raw failure and kept the same gates.",
+  "samples_shown": [
+    {
+      "teach": [
+        "記住：Bebere的最喜歡的水果是橘子。",
+        "記住：Kareva的工作是老師。",
+        "記住：Lesame的工作是廚師。",
+        "記住：Nunisu的最喜歡的顏色是黃色。"
+      ],
+      "retell": [
+        "Bebere最喜歡吃橘子。",
+        "Kareva的工作是老師。",
+        "Lesame的工作是廚師。",
+        "Nunisu最喜歡的顏色是黃色。"
+      ],
+      "ask": [
+        "Bebere的最喜歡的水果是什麼？",
+        "Kareva的工作是什麼？",
+        "Lesame的工作是什麼？",
+        "Nunisu的最喜歡的顏色是什麼？"
+      ]
+    },
+    {
+      "teach": [
+        "記住：Zimeta的工作是畫家。",
+        "記住：Tuvemo的出生的城市是巴黎。",
+        "記住：Kenovo的出生的城市是東京。",
+        "記住：Benemo的最喜歡的水果是葡萄。"
+      ],
+      "retell": [
+        "Zimeta的工作是畫家。",
+        "Tuvemo出生在巴黎。",
+        "Kenovo出生在東京。",
+        "Benemo最喜歡吃葡萄。"
+      ],
+      "ask": [
+        "Zimeta的工作是什麼？",
+        "Tuvemo的出生的城市是什麼？",
+        "Kenovo的出生的城市是什麼？",
+        "Benemo的最喜歡的水果是什麼？"
+      ]
+    }
+  ],
+  "seconds": 127.0
+}

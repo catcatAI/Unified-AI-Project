@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-12-03T01:03:28",
+  "samples": 30,
+  "arms": {
+    "R1": {
+      "hit": "1/30",
+      "answer_outside_taught_set": "27/30"
+    },
+    "R2": {
+      "hit": "4/30",
+      "answer_outside_taught_set": "14/30"
+    },
+    "R4": {
+      "hit": "6/30",
+      "answer_outside_taught_set": "1/30"
+    },
+    "R6": {
+      "hit": "6/30",
+      "answer_outside_taught_set": "4/30"
+    },
+    "CORR": {
+      "hit": "6/30",
+      "answer_outside_taught_set": "13/30"
+    }
+  },
+  "note": "Rk = one target fact + (k-1) unrelated writes; CORR = teach then correct",
+  "core_score_changed": false
+}

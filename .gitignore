@@ -64,6 +64,17 @@ data/
 !/data/
 /data/*
 !/data/README.md
+# Open-research evidence: these small probe reports are the tracked evidence
+# checked by scripts/check_open_research_tasks.py (gates.open_research_tasks_wellformed);
+# without them a clean CI clone can never satisfy the gate.
+!/data/intelligence_reports/
+/data/intelligence_reports/*
+!/data/intelligence_reports/bm25_mirror.json
+!/data/intelligence_reports/lrt_v2_accumulation.json
+!/data/intelligence_reports/duty_multievent_threearm.json
+!/data/intelligence_reports/tiered_gru_readout.json
+!/data/intelligence_reports/rmt_addressing.json
+!/data/intelligence_reports/state_accumulation.json
 # Pixel-angela PixelObject spec samples (world_manifest.md §3 contract —
 # tracked source-of-truth, NOT runtime data; see apps/pixel-angela/data/world_objects/)
 !apps/pixel-angela/data/

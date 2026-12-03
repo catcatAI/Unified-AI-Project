@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-12-03T00:05:56",
+  "samples_days": 12,
+  "quiz_questions": 36,
+  "mechanisms": {
+    "A_history": {
+      "correct": "0/36",
+      "mean_latency_s": 4.373,
+      "mean_seq_tokens": 125.2
+    },
+    "A2_same_lora_state_off": {
+      "correct": "0/36",
+      "mean_latency_s": 6.779,
+      "mean_seq_tokens": 189.2
+    },
+    "B_state": {
+      "correct": "9/36",
+      "mean_latency_s": 1.679,
+      "mean_seq_tokens": 76.6
+    }
+  },
+  "correctness_non_catastrophic": true,
+  "pre_registered": "B correct >= A - n/3; report cost honestly (crossover may need >6 reuses)",
+  "note": "1-day smoke only; not autonomy/identity; core score unchanged",
+  "core_score_changed": false
+}
