@@ -288,25 +288,30 @@ class UnifiedEngine:
                 continue
             # Word-boundary check — CJK chars don't use spaces, so
             # only enforce boundary for ASCII/Latin patterns.
-            import re as _re_boundary
-
-            _cjk_re = _re_boundary.compile(r"[\u4e00-\u9fff]")
-            start = 0
-            while True:
-                idx = normalized.find(pattern, start)
-                if idx == -1:
-                    break
-                before = idx == 0 or not normalized[idx - 1].isalnum()
-                after = (
-                    idx + len(pattern) >= len(normalized)
-                    or not normalized[idx + len(pattern)].isalnum()
-                )
-                # For CJK patterns: skip word-boundary check (CJK has no spaces)
-                is_cjk = bool(_cjk_re.search(pattern))
-                if is_cjk or (before and after):
-                    return resolve_reflex(response)
-                start = idx + 1
+            if self._reflex_boundary_hit(normalized, pattern):
+                return resolve_reflex(response)
         return None
+
+    @staticmethod
+    def _reflex_boundary_hit(normalized: str, pattern: str) -> bool:
+        """Word-boundary hit for a reflex pattern (CJK needs no boundary)."""
+        import re as _re_boundary
+
+        _cjk_re = _re_boundary.compile(r"[\u4e00-\u9fff]")
+        is_cjk = bool(_cjk_re.search(pattern))
+        start = 0
+        while True:
+            idx = normalized.find(pattern, start)
+            if idx == -1:
+                return False
+            before = idx == 0 or not normalized[idx - 1].isalnum()
+            after = (
+                idx + len(pattern) >= len(normalized)
+                or not normalized[idx + len(pattern)].isalnum()
+            )
+            if is_cjk or (before and after):
+                return True
+            start = idx + 1
 
     # ------------------------------------------------------------------
     # Deterministic layers (real, but not learned)

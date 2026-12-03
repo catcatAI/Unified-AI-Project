@@ -126,11 +126,7 @@ class TaskManagerHandler:
         if any_keyword(
             text, ("拆解任務", "拆分任務", "規劃任務", "拆成步驟", "怎麼拆", "plan task")
         ):
-            target = text
-            for verb in ("拆解任務", "拆分任務", "規劃任務", "拆成步驟", "怎麼拆", "plan task"):
-                target = re.sub(verb, "", target, flags=re.IGNORECASE)
-            target = re.sub(r"^[：:，,、\s]+", "", target).strip()
-            return "plan", {"goal": target or text}
+            return self._parse_plan(text)
         # If query mentions tasks but no specific action → show task list
         if any_keyword(text, ("任務", "task", "待辦", "todo")):
             return "list", {}
@@ -139,6 +135,17 @@ class TaskManagerHandler:
         if _is_question(text):
             return "none", {}
         return "create", {"title": text}
+
+    @staticmethod
+    def _parse_plan(text: str) -> tuple:
+        """Strip planning verbs and return the cleaned goal (plan branch of _parse)."""
+        import re
+
+        target = text
+        for verb in ("拆解任務", "拆分任務", "規劃任務", "拆成步驟", "怎麼拆", "plan task"):
+            target = re.sub(verb, "", target, flags=re.IGNORECASE)
+        target = re.sub(r"^[：:，,、\s]+", "", target).strip()
+        return "plan", {"goal": target or text}
 
     def _plan(self, payload: Dict[str, Any]) -> str:
         """Capability split of a task goal (TaskSplitter): pieces + mounts."""

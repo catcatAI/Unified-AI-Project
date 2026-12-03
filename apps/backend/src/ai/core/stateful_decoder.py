@@ -1618,6 +1618,14 @@ class SlotMemoryCore(StatefulCore):
         keys, values = self._slots(state)
         return self.read_vector_tensors(hidden, keys, values)
 
+    def _write_weight(self, hidden: Any, keys: Any, write_scale: Any) -> Any:
+        """Addressing distribution used to write the slots (content or logits)."""
+        torch = self._torch
+        if self.write_rule == "content":
+            # state_lab §6: one slot, not a distribution over slots.
+            return self._content_weight(hidden, keys)
+        return torch.softmax(write_scale * self.write_logits(hidden), dim=-1)
+
     def attention(self, state: CoreState) -> Any:
         """The addressing distribution (diagnostic: which slot is being read)."""
         hidden = self._hidden(state)
@@ -1671,11 +1679,7 @@ class SlotMemoryCore(StatefulCore):
                 # Write with the *same* projections the read uses, so the key
                 # that a turn stores and the key a question asks for live in one
                 # space (that is the whole point of "addressed").
-                if self.write_rule == "content":
-                    # state_lab §6: one slot, not a distribution over slots.
-                    weight = self._content_weight(hidden, keys)
-                else:
-                    weight = torch.softmax(write_scale * self.write_logits(hidden), dim=-1)
+                weight = self._write_weight(hidden, keys, write_scale)
                 strength = torch.sigmoid(self.write_gate(hidden))
                 share = (strength * weight).unsqueeze(-1)
                 new_keys = self.key_proj(hidden).unsqueeze(1)

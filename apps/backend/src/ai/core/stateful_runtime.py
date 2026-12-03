@@ -503,6 +503,30 @@ class ChatCoreRuntime:
                 return None
             return self._core
 
+    def _load_or_init(
+        self, core: Any, state_path: Path, user_id: str, session_id: str
+    ) -> Optional[tuple]:
+        """Load an attached saved state, or initialise a fresh one."""
+        created = False
+        try:
+            if (state_path / "meta.json").is_file():
+                state = CoreState.load(state_path, expected_weights_hash=core.weights_hash())
+                # load() hands back numpy; attach re-checks model_kind/hash.
+                state = core.attach_state(state)
+                if user_id and state.user_id and state.user_id != user_id:
+                    self._last_refusal = f"state belongs to {state.user_id!r}, not {user_id!r}"
+                    logger.warning("stateful core %s", self._last_refusal)
+                    return None
+            else:
+                state = core.init_state(1, user_id=user_id, session_id=session_id or "chat")
+                created = True
+        except CoreStateError as exc:
+            # Refuse, and do not touch the file: a reset looks like a resume.
+            self._last_refusal = f"refused the saved state: {exc}"
+            logger.warning("stateful core refused the saved state: %s", exc)
+            return None
+        return state, created
+
     def _advance_locked(
         self,
         core: Any,
@@ -515,27 +539,10 @@ class ChatCoreRuntime:
     ) -> Optional[Dict[str, Any]]:
         """The load → al_step → ai_step → save body; caller holds both locks."""
         stamp_now = float(now if now is not None else time.time())
-        created = False
-        try:
-            if (state_path / "meta.json").is_file():
-                state = CoreState.load(state_path, expected_weights_hash=core.weights_hash())
-                # load() hands back numpy; the cell steps on tensors. The
-                # attach also re-checks model_kind/weights_hash, so a state
-                # written by another arm is refused here, not silently used.
-                state = core.attach_state(state)
-                if user_id and state.user_id and state.user_id != user_id:
-                    self._last_refusal = f"state belongs to {state.user_id!r}, not {user_id!r}"
-                    logger.warning("stateful core %s", self._last_refusal)
-                    return None
-            else:
-                state = core.init_state(1, user_id=user_id, session_id=session_id or "chat")
-                created = True
-        except CoreStateError as exc:
-            # Refuse, and do not touch the file: a reset here would look like
-            # a successful resume to every later reader.
-            self._last_refusal = f"refused the saved state: {exc}"
-            logger.warning("stateful core refused the saved state: %s", exc)
+        loaded = self._load_or_init(core, state_path, user_id, session_id)
+        if loaded is None:
             return None
+        state, created = loaded
 
         loaded_version = int(state.state_version)
         if expected_version is not None and loaded_version != int(expected_version):

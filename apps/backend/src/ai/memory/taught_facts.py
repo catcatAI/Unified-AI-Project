@@ -328,13 +328,7 @@ class TaughtFacts:
         # Answer in the order the question names the subjects.
         matches.sort(key=lambda fact: normalized.find(_norm(fact.subject)))
         # Composition: several taught subjects in one question ("A 和 B 的…").
-        seen: Set[str] = set()
-        unique: List[Fact] = []
-        for fact in matches:
-            if _norm(fact.subject) in seen:
-                continue
-            seen.add(_norm(fact.subject))
-            unique.append(fact)
+        unique = self._unique_by_subject(matches)
         english = not re.search(r"[\u4e00-\u9fff]", question)
         if len(unique) == 1:
             fact = unique[0]
@@ -346,6 +340,19 @@ class TaughtFacts:
             return "; ".join(parts) + "."
         parts = [f"{fact.subject}的{fact.relation}是 {fact.object}" for fact in unique[:4]]
         return "；".join(parts) + "。"
+
+    @staticmethod
+    def _unique_by_subject(matches: List["Fact"]) -> List["Fact"]:
+        """Keep one fact per distinct subject, preserving question order."""
+        seen: Set[str] = set()
+        unique: List[Fact] = []
+        for fact in matches:
+            key = _norm(fact.subject)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(fact)
+        return unique
 
     # -- introspection ----------------------------------------------------- #
     def facts(self) -> List[Fact]:

@@ -951,20 +951,10 @@ class TensorSNNCore:
         ):
             rate_exponent = 1.0
 
-        # Register any unseen keys first (preserves legacy auto-registration),
-        # then map to row/col indices, vectorized.
-        for k in input_keys:
-            self._register_key(k)
-        for k in target_keys:
-            self._register_key(k)
-        src_items = [(k, c) for k, c in input_keys.items() if k in self._key_to_idx]
-        tgt_items = [(k, c) for k, c in target_keys.items() if k in self._key_to_idx]
-        if not src_items or not tgt_items:
+        prepared = self._prepare_hebbian(input_keys, target_keys)
+        if prepared is None:
             return 0.0
-        src_idx = [self._key_to_idx[k] for k, _ in src_items]
-        tgt_idx = [self._key_to_idx[k] for k, _ in tgt_items]
-        src_conf = [c for _, c in src_items]
-        tgt_conf = [c for _, c in tgt_items]
+        src_idx, tgt_idx, src_conf, tgt_conf = prepared
 
         # _register_key guarantees _W is initialized
         assert self._W is not None
@@ -997,6 +987,24 @@ class TensorSNNCore:
 
         self.total_hebbian_updates += 1
         return delta_total
+
+    def _prepare_hebbian(
+        self, input_keys: Dict[str, float], target_keys: Dict[str, float]
+    ) -> Optional[tuple]:
+        """Register unseen keys and map key/confidence pairs to indices."""
+        for k in input_keys:
+            self._register_key(k)
+        for k in target_keys:
+            self._register_key(k)
+        src_items = [(k, c) for k, c in input_keys.items() if k in self._key_to_idx]
+        tgt_items = [(k, c) for k, c in target_keys.items() if k in self._key_to_idx]
+        if not src_items or not tgt_items:
+            return None
+        src_idx = [self._key_to_idx[k] for k, _ in src_items]
+        tgt_idx = [self._key_to_idx[k] for k, _ in tgt_items]
+        src_conf = [c for _, c in src_items]
+        tgt_conf = [c for _, c in tgt_items]
+        return src_idx, tgt_idx, src_conf, tgt_conf
 
     def _hebbian_patch(
         self,

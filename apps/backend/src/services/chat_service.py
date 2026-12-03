@@ -790,6 +790,15 @@ class ChatService:
             logger.debug("answering engine lookup failed: %s", exc)
         return None
 
+    @staticmethod
+    def _is_canned_backend(backend: str) -> bool:
+        """Canned/reflex/memory-quote backends must not be taught back."""
+        if "template" in backend or "reflex" in backend or "local-fallback" in backend:
+            return True
+        # A quote from memory: teaching quotes teaches retrieval, and a wrong
+        # quote compounds (the next answer is learned from the wrong one).
+        return backend.startswith("memory") or "recall" in backend
+
     def _teach_answering_model(
         self, user_message: str, response_text: str, response: Any = None
     ) -> None:
@@ -810,13 +819,7 @@ class ChatService:
             return
         backend = str(getattr(response, "backend", "") or "").lower()
         route = str(getattr(response, "route", "") or "").lower()
-        if "template" in backend or "reflex" in backend or "local-fallback" in backend:
-            # A canned line: teaching it back is fossilization.
-            return
-        if backend.startswith("memory") or "recall" in backend:
-            # A quote from the memory: teaching the quotes teaches the
-            # retrieval, and a wrong quote compounds (the next answer is
-            # learned from the wrong one).
+        if self._is_canned_backend(backend):
             return
         engine = self._answering_engine()
         if engine is None:

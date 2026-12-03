@@ -1220,33 +1220,40 @@ class NeuralBridge:
             return None
         best: Optional[Tuple[float, int, int, str]] = None
         for first, second in zip(markers, markers[1:]):
-            lo, hi, phrase = _trim(tokens, first + 1, second)
-            if not phrase or hi <= lo:
-                continue
-            negated = any(w.lower() in _NEGATIONS for w in tokens[:first])
-            comparative = any(w.lower() in _COMPARATIVE_MARKERS for w in tokens[lo:hi])
-            if not negated and not comparative:
-                # "A is as tall as B" states equality, not a chain link.
-                continue
-            match = self._classify_relation(phrase, dimension)
-            if match is None:
-                continue
-            concept, score = match
-            if dimension and concept[0] != dimension:
-                # The base adjective has no direction of its own; it is only
-                # readable in the dimension the question asks about.
-                continue
-            if not phrase.isascii() and len(phrase) == 1:
-                continue
-            if best is None or score > best[0]:
-                subject = _entity_before(tokens, first)
-                obj = _entity_after(tokens, second + 1)
-                if not subject or not obj:
-                    continue
-                if self._has_superlative_entity(subject, obj):
-                    continue
-                best = (score, lo, hi, phrase)
+            candidate = self._as_anchored_pair(tokens, first, second, dimension)
+            if candidate is not None and (best is None or candidate[0] > best[0]):
+                best = candidate
         return best
+
+    def _as_anchored_pair(
+        self, tokens: List[str], first: int, second: int, dimension: Optional[str]
+    ) -> Optional[Tuple[float, int, int, str]]:
+        """Evaluate one "as ... as" marker pair; None if it is not a relation."""
+        lo, hi, phrase = _trim(tokens, first + 1, second)
+        if not phrase or hi <= lo:
+            return None
+        negated = any(w.lower() in _NEGATIONS for w in tokens[:first])
+        comparative = any(w.lower() in _COMPARATIVE_MARKERS for w in tokens[lo:hi])
+        if not negated and not comparative:
+            # "A is as tall as B" states equality, not a chain link.
+            return None
+        match = self._classify_relation(phrase, dimension)
+        if match is None:
+            return None
+        concept, score = match
+        if dimension and concept[0] != dimension:
+            # The base adjective has no direction of its own; it is only
+            # readable in the dimension the question asks about.
+            return None
+        if not phrase.isascii() and len(phrase) == 1:
+            return None
+        subject = _entity_before(tokens, first)
+        obj = _entity_after(tokens, second + 1)
+        if not subject or not obj:
+            return None
+        if self._has_superlative_entity(subject, obj):
+            return None
+        return (score, lo, hi, phrase)
 
     def _window_scan(
         self, tokens: List[str], dimension: Optional[str] = None

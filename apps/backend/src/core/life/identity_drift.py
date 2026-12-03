@@ -154,6 +154,25 @@ def _unobserved(
     )
 
 
+def _collect_series(
+    history: Sequence[Tuple[object, object]], dimension: str
+) -> List[Tuple[float, float]]:
+    """Collect finite (time, value) points, skipping malformed or missing rows."""
+    series: List[Tuple[float, float]] = []
+    for entry in history or ():
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+            continue
+        when, row = entry
+        if not isinstance(row, Mapping):
+            continue
+        time_value = _finite(when)
+        point = _finite(row.get(dimension))
+        if time_value is None or point is None:
+            continue
+        series.append((time_value, point))
+    return series
+
+
 def identity_drift(
     history: Sequence[Tuple[object, object]],
     dimension: str,
@@ -187,18 +206,7 @@ def identity_drift(
     supplied_anchor = _finite(anchor)
     anchor_source = ANCHOR_SUPPLIED if anchor is not None else ANCHOR_ORIGIN
 
-    series: List[Tuple[float, float]] = []
-    for entry in history or ():
-        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
-            continue
-        when, row = entry
-        if not isinstance(row, Mapping):
-            continue
-        time_value = _finite(when)
-        point = _finite(row.get(dimension))
-        if time_value is None or point is None:
-            continue
-        series.append((time_value, point))
+    series = _collect_series(history, dimension)
     series.sort(key=lambda item: item[0])
 
     if len(series) < max(int(min_points), 2):
