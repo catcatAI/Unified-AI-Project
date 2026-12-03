@@ -511,12 +511,17 @@ def build(args: argparse.Namespace) -> int:
         TRAIN_NAME: prep._write(out_dir / TRAIN_NAME, train),
         VAL_NAME: prep._write(out_dir / VAL_NAME, val),
     }
+    # No teacher is loaded for math-only runs -> record that honestly, never
+    # hash a file that does not exist just to make the manifest look complete.
+    teacher_sha = (
+        hashlib.sha256(TEACHER.read_bytes()).hexdigest()[:16] if TEACHER.exists() else None
+    )
     manifest = {
         "generated_by": "scripts/distill_core_data.py",
         "seed": args.seed,
         "val_ratio": args.val_ratio,
-        "teacher": TEACHER.name,
-        "teacher_sha": hashlib.sha256(TEACHER.read_bytes()).hexdigest()[:16],
+        "teacher": TEACHER.name if need_llm else None,
+        "teacher_sha": teacher_sha,
         "train": len(train),
         "val": len(val),
         "total": len(all_rows),
