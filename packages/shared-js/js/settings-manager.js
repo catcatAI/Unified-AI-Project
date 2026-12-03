@@ -87,6 +87,9 @@ class SettingsManager {
     }
 
     const lastPart = parts[parts.length - 1]
+    if (!lastPart || forbidden.has(lastPart)) {
+      throw new Error('Unsafe settings key')
+    }
     Object.defineProperty(current, lastPart, {
       value,
       enumerable: true,
