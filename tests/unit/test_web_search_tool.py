@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from urllib.parse import urlsplit
 
 
 class TestWebSearchTool:
@@ -93,9 +94,8 @@ class TestDdgParserRegression:
         results = tool._ddg_search("台北天氣", 5)
         urls = [r["url"] for r in results]
         assert not any(
-            (__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(u).hostname or "").endswith(
-                "duckduckgo.com"
-            )
+            (urlsplit(u).hostname or "").lower().rstrip(".") == "duckduckgo.com"
+            or (urlsplit(u).hostname or "").lower().rstrip(".").endswith(".duckduckgo.com")
             for u in urls
         )
         assert not any(u.startswith("/") for u in urls)

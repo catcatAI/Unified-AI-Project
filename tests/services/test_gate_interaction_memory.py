@@ -52,7 +52,7 @@ class TestStoreGateInteraction:
         assert len(vec.added) == 1
         _mid, content, metadata = vec.added[0]
         assert "幫我調查 Brave Search API" in content
-        assert content.rstrip().endswith("https://a.example") or "https://a.example\n" in content
+        assert content.rstrip().endswith("https://a.example")
         assert metadata == {"type": "conversation"}
 
     def test_memory_manager_when_enhancement_on(self):

@@ -50,6 +50,9 @@ class SettingsManager {
       if (current === null || current === undefined || typeof current !== 'object') {
         return defaultValue
       }
+      if (!Object.prototype.hasOwnProperty.call(current, part)) {
+        return defaultValue
+      }
       current = current[part]
     }
 
@@ -73,13 +76,23 @@ class SettingsManager {
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i]
       if (!Object.prototype.hasOwnProperty.call(current, part)) {
-        current[part] = {}
+        Object.defineProperty(current, part, {
+          value: Object.create(null),
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        })
       }
       current = current[part]
     }
 
     const lastPart = parts[parts.length - 1]
-    current[lastPart] = value
+    Object.defineProperty(current, lastPart, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    })
 
     // Persist
     await this.sync()
