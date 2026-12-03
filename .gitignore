@@ -246,3 +246,6 @@ docs/api/
 
 # Local bootstrap tools (standalone Node, get-pip, etc.)
 .tools/
+
+# Next.js 16 generates this agent-rules file during build/dev (not source).
+apps/web-dashboard/AGENTS.md
