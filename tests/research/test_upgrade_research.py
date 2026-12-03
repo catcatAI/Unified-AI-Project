@@ -848,7 +848,8 @@ class TestResearchEndpoints:
         monkeypatch.setattr(research_pkg, "run_upgrade_research", _boom)
         res = await run_upgrade_report({})
         assert res["ok"] is False
-        assert "pipeline exploded" in res["error"]
+        assert res["error"] == "upgrade report unavailable"
+        assert "pipeline exploded" not in res["error"]
 
     @pytest.mark.asyncio
     async def test_get_latest_found_and_missing(
