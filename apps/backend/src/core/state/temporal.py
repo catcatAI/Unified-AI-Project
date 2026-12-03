@@ -321,7 +321,12 @@ class TemporalState:
         num = sum((xi - mx) * (yi - my) for xi, yi in zip(x, y))
         dx = sum((xi - mx) ** 2 for xi in x) ** 0.5
         dy = sum((yi - my) ** 2 for yi in y) ** 0.5
-        if not dx or not dy:
+        # A constant series gives dx≈1e-16 on some CPython builds (the
+        # deviations are pure float noise). Treat variance as zero below a
+        # scale-aware epsilon: r is undefined, not "weakly correlated".
+        eps = 1e-12 * max(1.0, max((abs(v) for v in x), default=1.0))
+        eps = max(eps, 1e-12 * max(1.0, max((abs(v) for v in y), default=1.0)))
+        if dx <= eps or dy <= eps:
             # 零方差 → r 未定義；回 0.0 會被讀成「無關」，那是偽裝的觀測。
             return CorrelationResult(
                 axis_a=axis_a,

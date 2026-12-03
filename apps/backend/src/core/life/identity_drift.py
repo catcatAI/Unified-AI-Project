@@ -237,7 +237,10 @@ def identity_drift(
     if se_slow > 0:
         moving = abs(gap) >= z_threshold * se_slow
     else:
-        moving = gap != 0.0
+        # No noise scale: the two means of a constant series can still differ
+        # by ~1e-16 from float accumulation. That is not movement.
+        gap_eps = 1e-12 * max(1.0, abs(fast), abs(slow))
+        moving = abs(gap) > gap_eps
 
     anchor_significant = abs(z) >= z_threshold if z is not None else distance != 0.0
     confirmed = bool(anchor_significant and moving)
