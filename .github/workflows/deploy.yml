@@ -64,7 +64,7 @@ jobs:
   deploy-staging:
     needs: build
     runs-on: ubuntu-latest
-    if: github.event.inputs.environment == 'staging' || github.ref == 'refs/heads/main'
+    if: (github.event.inputs.environment == 'staging' || github.ref == 'refs/heads/main') && secrets.STAGING_HOST != '' && secrets.STAGING_USER != '' && secrets.STAGING_SSH_KEY != ''
     environment: staging
 
     steps:
