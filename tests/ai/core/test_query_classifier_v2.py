@@ -268,7 +268,12 @@ class TestQueryClassifierQuestionMark:
         r = self.clf.classify("什么是Python?")
         assert r.primary_type == QueryType.KNOWLEDGE
         # May match via pattern or question mark override
-        assert r.reason in ("knowledge_question_mark_override", "pattern_match", "dictionary_match")
+        assert r.reason in (
+            "knowledge_question_mark_override",
+            "pattern_match",
+            "regex_pattern_match",
+            "dictionary_match",
+        )
 
     def test_how_question(self):
         r = self.clf.classify("how does this work?")
