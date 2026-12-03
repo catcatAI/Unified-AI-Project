@@ -89,6 +89,8 @@ SNN_PARAMS = 2491227
 
 
 def test_vocabulary_is_the_checkpoint_not_a_corpus_rebuild(probe):
+    if not probe.REFERENCE.is_file():
+        pytest.skip("token_snn_distill.pt is a gitignored artifact")
     vocab, cfg = probe.load_vocab()
     assert len(vocab) == 3577
     assert cfg.d_hidden == 512 and cfg.d_emb == 96 and cfg.max_len == 192
@@ -96,6 +98,8 @@ def test_vocabulary_is_the_checkpoint_not_a_corpus_rebuild(probe):
 
 
 def test_gru_hidden_is_parameter_matched(probe):
+    if not probe.REFERENCE.is_file():
+        pytest.skip("token_snn_distill.pt is a gitignored artifact")
     vocab, cfg = probe.load_vocab()
     hidden, count = probe.nearest_gru_hidden(len(vocab), cfg, SNN_PARAMS)
     assert (hidden, count) == (probe.GRU_HIDDEN, 2489219)
@@ -103,6 +107,8 @@ def test_gru_hidden_is_parameter_matched(probe):
 
 
 def test_gru_sweep_beats_the_sqrt_centre_helper(probe):
+    if not probe.REFERENCE.is_file():
+        pytest.skip("token_snn_distill.pt is a gitignored artifact")
     """The helper the §36 code ships with would pick d=911 (~2.7x) here."""
     from compare_snn_gru import gru_param_count, match_gru_hidden
 
@@ -191,6 +197,8 @@ def test_both_arm_checkpoints_reload(probe, kind, tmp_path):
 
 
 def test_holdout_digest_is_order_sensitive(probe):
+    if not Path(probe.HOLDOUT).is_file():
+        pytest.skip("derived distill corpus is a gitignored artifact")
     """The 248 rows are measured in file order; a shuffle is a different split."""
     rows = probe.read_pairs(probe.HOLDOUT)
     assert len(rows) == 248

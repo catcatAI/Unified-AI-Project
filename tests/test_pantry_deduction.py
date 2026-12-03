@@ -2618,6 +2618,8 @@ def test_cli_roster_size_rejects_values_outside_the_curve(stage):
 
 
 def test_cli_roster_size_three_runs_the_registered_arm(stage):
+    if not (REPO_ROOT / stage.L_CHECKPOINT).exists():
+        pytest.skip("the stage-L checkpoint is a gitignored artifact")
     """The declared k=3 command is accepted (smoke, so nothing is scored)."""
     stage.main(
         [
@@ -2780,6 +2782,8 @@ def test_cli_refuses_read_at_boundary_without_a_turnstore(stage):
 
 
 def test_cli_accepts_read_at_boundary_on_the_store_arm(stage):
+    if not (REPO_ROOT / stage.L_CHECKPOINT).exists():
+        pytest.skip("the stage-L checkpoint is a gitignored artifact")
     """Same store, same budget: the registered treatment is a valid command."""
     stage.main(
         [
@@ -2903,6 +2907,8 @@ def test_evaluate_decodes_with_the_question_read(stage, corpus, monkeypatch):
 
 
 def test_cli_accepts_read_at_question_on_the_store_arm(stage):
+    if not (REPO_ROOT / stage.L_CHECKPOINT).exists():
+        pytest.skip("the stage-L checkpoint is a gitignored artifact")
     """Same store, same budget: §84's treatment is a valid command."""
     stage.main(
         [

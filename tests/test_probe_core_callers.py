@@ -89,6 +89,8 @@ def test_frozen_items_are_the_registered_ones(probe):
 
 
 def test_holdout_rows_are_section_88_rows(probe):
+    if not Path(probe.HOLDOUT).is_file():
+        pytest.skip("derived distill corpus is a gitignored artifact")
     pairs = probe.read_pairs(probe.HOLDOUT)
     assert len(pairs) == 248
     assert probe.rows_digest(pairs) == probe.EXPECTED_HOLDOUT_DIGEST

@@ -207,10 +207,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # gitleaks-action@v3 takes no `with:` inputs (its action.yml declares
+      # none); passing `args: --no-git` made the job fail with
+      # "Unexpected input(s) 'args'". Clean checkout has no untracked files,
+      # so --no-git was unnecessary. The verified false positives live in
+      # .gitleaksignore (classifier rule IDs + doc placeholders).
       - name: Gitleaks
         uses: gitleaks/gitleaks-action@v3
-        with:
-          args: --no-git
 
   dashboard-e2e:
     # The dashboard panels are verified in a real browser (Chromium): the

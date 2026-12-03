@@ -222,6 +222,10 @@ def test_check_refuses_a_report_from_another_stage(probe, tmp_path):
 
 
 def test_check_refuses_a_report_with_no_arms(probe, tmp_path):
+    import scripts.probe_ladder85 as p85
+
+    if not p85.PARENT.is_file():
+        pytest.skip("token_snn_distill.pt is a gitignored artifact")
     path = tmp_path / "report.json"
     path.write_text(
         '{"stage": "probe_ladder87", "protocol": {"parent_sha256": "x"}, '

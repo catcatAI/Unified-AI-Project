@@ -309,6 +309,8 @@ def test_check_refuses_a_plan_report(probe, tmp_path):
 
 # -- the real corpus --------------------------------------------------------
 def test_real_families_fit_without_being_patched(probe):
+    if not Path(probe.TRAIN).is_file():
+        pytest.skip("derived distill corpus is a gitignored artifact")
     families = probe.build_families(probe.read_pairs(probe.TRAIN))
     usable = {name for name, family in families.items() if family["status"] == "usable"}
     assert families["what is # / #?"]["expression"] == "x0/x1"

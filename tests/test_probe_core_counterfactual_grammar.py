@@ -63,6 +63,8 @@ def previous():
 
 @pytest.fixture(scope="module")
 def corpus(probe):
+    if not Path(probe.TRAIN).is_file() or not Path(probe.HOLDOUT).is_file():
+        pytest.skip("derived distill corpus is a gitignored artifact")
     train = probe.read_pairs(probe.TRAIN)
     holdout = probe.read_pairs(probe.HOLDOUT)
     families = probe.build_families(train)
