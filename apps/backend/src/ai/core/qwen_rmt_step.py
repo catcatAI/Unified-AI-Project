@@ -62,7 +62,7 @@ class QwenRMTStep:
             sys.path.insert(0, str(scripts))
         from train_qwen_rmt import QwenRMT  # noqa: WPS433
 
-        base = AutoModelForCausalLM.from_pretrained(
+        base = AutoModelForCausalLM.from_pretrained(  # nosec B615 - local base path, not a Hub download
             str(base_path), dtype=torch.float32, trust_remote_code=True
         )
         base = cast(
@@ -77,7 +77,7 @@ class QwenRMTStep:
                 ),
             ),
         )
-        payload = torch.load(adapter, map_location="cpu", weights_only=False)
+        payload = torch.load(adapter, map_location="cpu", weights_only=True)
         model = QwenRMT(base, int(payload.get("memory", 32)))
         model.load_state_dict(payload["state_dict"], strict=False)
         model = model.to(torch.device(device))
@@ -85,7 +85,9 @@ class QwenRMTStep:
 
         self._torch = torch
         self._model = model
-        self._tok = AutoTokenizer.from_pretrained(str(base_path), trust_remote_code=True)
+        self._tok = AutoTokenizer.from_pretrained(  # nosec B615 - local base path
+            str(base_path), trust_remote_code=True
+        )
         self.memory = int(payload.get("memory", 32))
         self.hidden = int(base.config.hidden_size)
         self.device = str(device)

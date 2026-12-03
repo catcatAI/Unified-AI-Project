@@ -1292,7 +1292,7 @@ class TokenSNN:
                 cont_loss = torch.nn.functional.cross_entropy(sim, labels)
                 total = total + cw * cont_loss
         if extra is not None:
-            term = extra(hidden)
+            term = extra(hidden)  # nosec B610 - "extra" is a local callable, not Django extra()
             if term is not None:
                 total = total + term
         return total
