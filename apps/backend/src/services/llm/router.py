@@ -4302,7 +4302,7 @@ class AngelaLLMService:
 
     # ── NeuroBlender fallback helper ──────────────────────────────────────
 
-    _neuro_vocab_instance = None
+    _neuro_vocab_instance: Optional[Tuple[Any, Any]] = None
 
     async def _try_neuro_blender(
         self, user_message: str, context: Dict[str, Any]
@@ -4329,7 +4329,10 @@ class AngelaLLMService:
 
             self.__class__._neuro_vocab_instance = (vocab, NeuroBlender(vocab))
 
-        vocab, blender = self.__class__._neuro_vocab_instance
+        instance = self.__class__._neuro_vocab_instance
+        if instance is None:
+            raise RuntimeError("NeuroBlender initialization failed")
+        vocab, blender = instance
 
         # Build state_dict from context with dynamic values
         bio = context.get("bio_state", {})

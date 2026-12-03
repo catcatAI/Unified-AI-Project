@@ -169,7 +169,7 @@ def _windows_lock(fd: int, *, acquire: bool) -> None:  # pragma: no cover - Wind
 
     Isolated, and the constants are read with ``getattr``: on a POSIX host the
     ``msvcrt`` stub has neither ``locking`` nor ``LK_NBLCK``, and a
-    ``# type: ignore`` here would spend the project's zero-tolerance ignore
+    ``type-ignore`` here would spend the project's zero-tolerance ignore
     budget on a branch that can never run there.
     """
     import msvcrt

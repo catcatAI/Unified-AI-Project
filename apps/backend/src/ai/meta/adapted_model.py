@@ -34,7 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from ai.meta.intelligence import Anchor, DIMENSIONS, Integrity, pass_line
+from ai.meta.intelligence import DIMENSIONS, Anchor, Integrity, pass_line
 
 SCORE_CLASS = "adapted-model"
 CORE_CLASS = "core"
@@ -75,7 +75,7 @@ DIMENSIONS_ADAPTED: Tuple[AdaptedDimension, ...] = (
         id="facts_adapted",
         name="事實（改裝模型）",
         command="python scripts/verify_qwen_rmt_gate.py --device cpu",
-        anchor=next(d.anchor for d in DIMENSIONS if d.id == "facts"),
+        anchor=next(d.anchor for d in DIMENSIONS if d.id == "facts" and d.anchor is not None),
         admissibility="答案由改裝後核心的 logits 解碼，非模板/檢索/查表",
         caveat="知識題 15 題；answers 由 Qwen base + LoRA + RMT state 產生",
     ),
@@ -83,7 +83,7 @@ DIMENSIONS_ADAPTED: Tuple[AdaptedDimension, ...] = (
         id="math_adapted",
         name="數理（改裝模型）",
         command="python scripts/verify_qwen_rmt_gate.py --device cpu",
-        anchor=next(d.anchor for d in DIMENSIONS if d.id == "math"),
+        anchor=next(d.anchor for d in DIMENSIONS if d.id == "math" and d.anchor is not None),
         admissibility="答案由改裝後核心的 logits 解碼，非確定性計算器",
         caveat="math 40 題；score_item 用與核心相同的評分函式",
     ),
@@ -91,7 +91,7 @@ DIMENSIONS_ADAPTED: Tuple[AdaptedDimension, ...] = (
         id="tools_adapted",
         name="工具（改裝模型）",
         command="python scripts/verify_qwen_rmt_gate.py --device cpu",
-        anchor=next(d.anchor for d in DIMENSIONS if d.id == "tools"),
+        anchor=next(d.anchor for d in DIMENSIONS if d.id == "tools" and d.anchor is not None),
         admissibility="答案由改裝後核心的 logits 解碼，非外部工具",
         caveat="code 10 題；改裝模型無代碼生成能力時如實記 0",
     ),

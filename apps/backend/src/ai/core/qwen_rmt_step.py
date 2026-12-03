@@ -21,7 +21,7 @@ import hashlib
 import math
 import os
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, cast
 
 from ai.core.core_state import CoreState, CoreStateInvalid
 
@@ -65,13 +65,16 @@ class QwenRMTStep:
         base = AutoModelForCausalLM.from_pretrained(
             str(base_path), dtype=torch.float32, trust_remote_code=True
         )
-        base = get_peft_model(
-            base,
-            LoraConfig(
-                r=8,
-                lora_alpha=16,
-                target_modules=("q_proj", "v_proj"),
-                task_type="CAUSAL_LM",
+        base = cast(
+            Any,
+            get_peft_model(
+                base,
+                LoraConfig(
+                    r=8,
+                    lora_alpha=16,
+                    target_modules=["q_proj", "v_proj"],
+                    task_type="CAUSAL_LM",
+                ),
             ),
         )
         payload = torch.load(adapter, map_location="cpu", weights_only=False)
@@ -102,14 +105,17 @@ class QwenRMTStep:
 
     @property
     def start_id(self) -> int:
-        return int(self._tok.convert_tokens_to_ids("<|im_start|>"))
+        token_id = self._tok.convert_tokens_to_ids("<|im_start|>")
+        return int(token_id[0]) if isinstance(token_id, list) else int(token_id)
 
     @property
     def eos_id(self) -> int:
-        return int(self._tok.convert_tokens_to_ids("<|im_end|>"))
+        token_id = self._tok.convert_tokens_to_ids("<|im_end|>")
+        return int(token_id[0]) if isinstance(token_id, list) else int(token_id)
 
     def decode(self, ids, **kwargs) -> str:
-        return self._tok.decode(ids, skip_special_tokens=True, **kwargs)
+        decoded = self._tok.decode(ids, skip_special_tokens=True, **kwargs)
+        return decoded if isinstance(decoded, str) else "".join(decoded)
 
     # -- state --------------------------------------------------------------
 

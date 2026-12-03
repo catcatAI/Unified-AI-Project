@@ -114,6 +114,7 @@ module = [
     'speech_recognition.*',
     'faster_whisper.*',
     'spacy.*',
+    'train_qwen_rmt',
 ]
 ignore_missing_imports = true
 
