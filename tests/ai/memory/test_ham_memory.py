@@ -273,3 +273,58 @@ class TestRetention:
         m._data["conversations"] = [self._entry(500, 0.1) for _ in range(3)]
         assert m.prune()["conversations"] == 0
         assert len(m._data["conversations"]) == 3
+
+
+class TestRetentionTrace:
+    """Data-life P0: retention decisions must be explainable, metadata-only."""
+
+    def _manager(self, tmp_path):
+        from ai.memory.ham_memory.ham_manager import HAMMemoryManager
+
+        return HAMMemoryManager(memory_file=str(tmp_path / "ham.json"), auto_save=False)
+
+    def _entry(self, days_old, importance, content="SECRET-CONTENT"):
+        from datetime import datetime, timedelta, timezone
+
+        stamp = (datetime.now(timezone.utc) - timedelta(days=days_old)).isoformat()
+        return {
+            "content": content,
+            "data_type": "conversation",
+            "metadata": {"timestamp": stamp, "importance": importance},
+        }
+
+    def test_trace_explains_drops_without_content(self, tmp_path):
+        m = self._manager(tmp_path)
+        m._data["conversations"] = [self._entry(200, 0.1) for _ in range(10)]
+        m._data["conversations"] += [self._entry(1, 0.1) for _ in range(50)]
+        m.prune()
+        trace = m.get_retention_trace()
+        assert len(trace) == 60
+        drop = [d for d in trace if d["reason"] == "age-limit"]
+        assert len(drop) == 10
+        assert all(d["bucket"] == "conversations" for d in drop)
+        # Metadata only — the sensitive content is NEVER in the trace.
+        assert all("SECRET-CONTENT" not in str(d) for d in trace)
+        assert all(d["age_days"] > 200 * 0.9 for d in drop)
+
+    def test_trace_is_bounded(self, tmp_path):
+        m = self._manager(tmp_path)
+        for _ in range(3):
+            m._data["conversations"] = [self._entry(200, 0.1) for _ in range(100)]
+            m.prune()
+        assert len(m.get_retention_trace()) <= 200
+
+    def test_policy_reason_is_recorded(self, tmp_path):
+        m = self._manager(tmp_path)
+        from datetime import datetime, timedelta, timezone
+
+        stamp = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
+        entry = {
+            "content": "x",
+            "data_type": "conversation",
+            "metadata": {"timestamp": stamp, "importance": 0.1, "al_retain_days": 2.0},
+        }
+        # 60 entries: the first 10 are outside the recent-protection window.
+        m._data["conversations"] = [entry] * 10 + [self._entry(1, 0.1) for _ in range(50)]
+        m.prune()
+        assert any(d["reason"] == "al-policy" for d in m.get_retention_trace())

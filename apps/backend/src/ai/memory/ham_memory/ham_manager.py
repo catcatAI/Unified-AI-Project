@@ -296,39 +296,47 @@ class HAMMemoryManager:
                     weight = 1.0
         return min(max(base * weight, 0.0), 1.0)
 
-    def _should_prune_entry(self, entry: Dict[str, Any], now: datetime) -> bool:
-        """True when an entry is stale enough to drop.
+    def _prune_decision(
+        self, entry: Dict[str, Any], now: datetime
+    ) -> Tuple[bool, str, Optional[float], float]:
+        """Single source of truth for retention: (drop, reason, age, importance).
 
-        Protected entries and high-importance entries are kept regardless of
-        age; low-importance entries die after 30 days, medium ones after 90.
-
-        §10（item ④）：帶 ``al_retain_days`` 戳記的記憶，保留期由 AL 的
-        policy 決定（取代 30/90 分層）—— ``protected`` 與 keep-floor
-        （有效重要性 ≥ 0.7）仍先判：固化與高價值優先於保留期。戳記損壞
-        → 退回預設分層（一個壞值不該誤殺記憶）。
+        The reason is a short machine-readable label (no content text), used
+        by both the prune decision and the retention trace so the two can
+        never drift. ``keep:*`` reasons explain why an entry survived.
         """
         meta = entry.get("metadata")
         if isinstance(meta, dict) and meta.get("protected"):
-            return False
+            return False, "keep:protected", None, self._entry_importance(entry)
         age = self._entry_age_days(entry, now)
         if age is None:
-            return False
+            return False, "keep:no-timestamp", None, self._entry_importance(entry)
         importance = self._entry_importance(entry)
         if importance >= self._RETENTION_KEEP_IMPORTANCE:
-            return False
+            return False, "keep:high-importance", age, importance
         if isinstance(meta, dict) and meta.get("al_retain_days") is not None:
             try:
                 policy_days = float(meta["al_retain_days"])
             except (TypeError, ValueError):
                 policy_days = None
             if policy_days is not None:
-                return age > policy_days
+                return (
+                    age > policy_days,
+                    "al-policy" if age > policy_days else "keep:al-policy",
+                    age,
+                    importance,
+                )
         limit = (
             self._RETENTION_DAYS_LOW
             if importance < self._RETENTION_DROP_IMPORTANCE
             else self._RETENTION_DAYS_MID
         )
-        return age > limit
+        drop = age > limit
+        return drop, ("age-limit" if drop else "keep:age-limit"), age, importance
+
+    def _should_prune_entry(self, entry: Dict[str, Any], now: datetime) -> bool:
+        """True when an entry is stale enough to drop (delegates to the one decision)."""
+        return self._prune_decision(entry, now)[0]
 
     def prune(self, now: Optional[datetime] = None) -> Dict[str, int]:
         """Drop stale, low-importance memories; return what was removed.
@@ -338,6 +346,10 @@ class HAMMemoryManager:
         """
         now = now or datetime.now(timezone.utc)
         removed = {"templates": 0, "conversations": 0}
+        # Metadata-only retention trace (data-life P0): why each decision was
+        # made, never the memory content. Bounded so a long-running server
+        # cannot grow the trace without limit.
+        trace: List[Dict[str, Any]] = []
         for bucket in ("templates", "conversations"):
             entries = self._data.get(bucket)
             if not isinstance(entries, list) or not entries:
@@ -349,13 +361,28 @@ class HAMMemoryManager:
             kept: List[Any] = []
             for index, entry in enumerate(entries):
                 if not isinstance(entry, dict) or index >= protected_from:
+                    if isinstance(entry, dict) and index >= protected_from:
+                        trace.append({"bucket": bucket, "reason": "keep:recent", "index": index})
                     kept.append(entry)
                     continue
-                if self._should_prune_entry(entry, now):
+                drop, reason, age, importance = self._prune_decision(entry, now)
+                trace.append(
+                    {
+                        "bucket": bucket,
+                        "reason": reason,
+                        "age_days": round(age, 2) if age is not None else None,
+                        "importance": round(importance, 4),
+                        "index": index,
+                    }
+                )
+                if drop:
                     removed[bucket] += 1
                     continue
                 kept.append(entry)
             self._data[bucket] = kept
+        # Keep the return shape backward-compatible (counts only); the trace
+        # is exposed via get_retention_trace() so exact-stats callers still work.
+        self._retention_trace = (trace + getattr(self, "_retention_trace", []))[-200:]
         if removed["templates"] or removed["conversations"]:
             logger.info(
                 "HAM retention pruned %d templates / %d conversations",
@@ -363,6 +390,10 @@ class HAMMemoryManager:
                 removed["conversations"],
             )
         return removed
+
+    def get_retention_trace(self) -> List[Dict[str, Any]]:
+        """Metadata-only decisions from the most recent prune (bounded 200)."""
+        return list(getattr(self, "_retention_trace", []))
 
     def _apply_retention_policy(self, entry_meta: Dict[str, Any]) -> Dict[str, Any]:
         """§10：把 AL 的 retention/decay policy 執行進這筆記憶（item ④）。
