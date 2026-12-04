@@ -112,3 +112,19 @@ def test_subscription_is_idempotent():
     semantic_qa._ensure_emotion_event_subscription()
     subs_after = len(state_store._event_subscribers["emotion.behavioral_adjustment"])
     assert subs_before == subs_after
+
+
+def test_reset_clears_both_emotion_threshold_paths() -> None:
+    """A partial reset (only _EMOTION_ADJ) lets a stale event keep lowering the
+    threshold; reset() must clear both the injected value and the last event.
+    """
+    semantic_qa.set_emotion_threshold_adjustment(-0.10)
+    semantic_qa._LATEST_EMOTION_EVENT = {
+        "routing_mode": "exploratory",
+        "valence": 0.8,
+        "arousal": 0.8,
+        "sustained_negative_counter": 0,
+    }
+    semantic_qa.reset_emotion_threshold_adjustment()
+    assert semantic_qa._EMOTION_ADJ == 0.0
+    assert semantic_qa._LATEST_EMOTION_EVENT is None

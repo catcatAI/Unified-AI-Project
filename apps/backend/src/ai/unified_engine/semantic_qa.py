@@ -183,9 +183,15 @@ def reset_emotion_threshold_adjustment() -> None:
     非零值便永遠壓過後續的 emotion.behavioral_adjustment 事件。生產環境每輪都會
     重新注入，所以那是刻意的；但呼叫端／測試需要一個明確的歸零入口（同
     ExecutionGate.reset_feedback_stats 的先例），否則一次注入會污染整個行程。
+
+    同時清除 Path 1 的 `_LATEST_EMOTION_EVENT`：它同样是行程級全域，由
+    emotion.updated 事件寫入；僅清 Path 0 會讓前一個測試的 JOY 事件把閾值壓到
+    0.65，讓語義查詢把不相干問題（「光合作用是什麼？」）模糊命中 "Paris"。
+    完整歸零才有意義—— Partial reset 比不 reset 更難察覺。
     """
-    global _EMOTION_ADJ
+    global _EMOTION_ADJ, _LATEST_EMOTION_EVENT
     _EMOTION_ADJ = 0.0
+    _LATEST_EMOTION_EVENT = None
 
 
 # ONNX int8 encoder (reuses garden/dictionary export, 2.1x CPU, multilingual).

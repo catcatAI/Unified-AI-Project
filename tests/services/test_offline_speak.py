@@ -54,12 +54,14 @@ def test_offline_math_and_boolean_still_speak():
 def test_offline_ood_question_never_byte_garbage():
     """F1 回歸鎖：無限域問句走 echo（後端拒答 → 誠實鏈），
     絕不產出單字節 vote 垃圾（"光合作用是什麼？=e"）。"""
-    # Reset the cross-turn emotion threshold: a prior test in the same process
-    # can lower it to 0.60 (JOY), which lets "dog says → woof" fuzzy-match an
-    # unrelated boiling-point question. Neutral is the production default.
+    # Full reset of the cross-turn emotion threshold: `set_emotion_threshold_
+    # adjustment(0)` only clears Path 0 (the injected value); Path 1 still reads
+    # the process-global emotion event left by an earlier test, which can lower
+    # the threshold to ~0.65 (JOY) and fuzzy-match an unrelated question to
+    # "Paris". reset() clears both paths (production default is neutral).
     from ai.unified_engine import semantic_qa
 
-    semantic_qa.set_emotion_threshold_adjustment(0.0)
+    semantic_qa.reset_emotion_threshold_adjustment()
     eng = _engine()
     for q in ("光合作用是什麼？", "水的沸點是多少度？", "所有哺乳動物都會飛嗎？"):
         out = eng.process(q)
