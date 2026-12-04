@@ -621,7 +621,6 @@ def test_ultra_spike_grad_is_forward_backward_consistent(vocab):
     its gradient stays bounded and non-vanishing for any eps>0.
     """
     import torch
-
     from ai.ed3n.token_snn import TokenConfig
 
     cfg = TokenConfig(d_emb=8, d_hidden=8, max_len=16, spike_grad="ultra", ultra_eps=0.2)
