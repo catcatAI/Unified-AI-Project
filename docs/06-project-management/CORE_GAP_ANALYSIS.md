@@ -16954,3 +16954,33 @@ OMP_NUM_THREADS=2 ./.venv/bin/python scripts/probe_core_counterfactual_step.py \
 7. 限制照舊：24 列、6 個表面模板、一個語意家族（容器 × 物品）、**只有邊緣起點**
    （δ=10 要留在框內就只能是 x1
    3–5 或 13–15）；兩臂合併是把同 24 列算兩次，只當描述。不訓練、不改 checkpoint／門檻；核心分 0.00/10、系統分 6.41 不變。
+
+---
+
+## §97 文獻參考 A/B：前後向一致的 soft spike（UltraLIF, arXiv:2602.11206）
+
+**動機（依使用者指示上網搜尋研究論文找突破點）**：本分析先前把剩餘缺口歸為「規模」，但文獻提出另一個可檢驗的機制變因——surrogate
+gradient 的**前向離散／後向連續不匹配**。Miñoza（2026,
+`arXiv:2602.11206`）以 ultradiscretization /
+max-plus 的 LSE 鬆弛得到前後向一致的 spiking
+neurons，並在 T=1 設定優於 surrogate
+baseline。這不保證能解決本專案的規模問題，但是一個可邊界化的 A/B。
+
+**實作**：`TokenConfig.spike_grad ∈ {surrogate, ultra}`（預設
+`surrogate`，不變）、 `ultra_eps`（預設 0.2）；`ultra` 的前向即
+`sigmoid(x/eps)`，同一張量回傳， **不使用 detach
+trick**（前後向一致）。`train_token_snn.py` 加
+`--spike-grad/--ultra-eps`；單元測試鎖「前向是平滑值、梯度非零有界」。
+
+**同預算實測（2026-12-04，不曾改門檻／評測題／checkpoint／核心分）**：
+
+| 臂        | train loss (ep2) | val loss (restored ep1) | tf_acc | exact |
+| --------- | ---------------- | ----------------------- | ------ | ----- |
+| surrogate | 1.9404           | 3.5285                  | 0.000  | 0/50  |
+| ultra     | 1.9575           | 3.4392                  | 0.000  | 0/50  |
+
+`--limit 2000 --epochs 2 --match-sample 50 --eval-sample 50 --device cpu`。ultra 的 val
+loss 略低、train loss 略高，**兩臂都沒有 exact 生成**——與既有「小規模 token-SNN
+0 exact」結論一致。此 A/B
+**不能**聲稱突破核心缺口；它只排除「前後向不一致是此規模下的唯一瓶頸」：把不一致拿掉仍不 converge。旗標保留為研究用 A/B，不是預設、不計核心分。核心分仍
+**0.00/10**、adapted 4.94、system 6.41。

@@ -234,6 +234,15 @@ def main() -> int:
         "winner, default) or binary spikes (the old head, for A/B control)",
     )
     ap.add_argument(
+        "--spike-grad",
+        choices=("surrogate", "ultra"),
+        default="surrogate",
+        help="spike function: 'surrogate' (hard forward/soft backward, historical "
+        "default) or 'ultra' (forward-backward consistent soft spike, "
+        "arXiv:2602.11206; experimental A/B, not a default)",
+    )
+    ap.add_argument("--ultra-eps", type=float, default=0.2, help="ultra spike temperature")
+    ap.add_argument(
         "--optimizer",
         choices=("adam", "adafactor"),
         default="adam",
@@ -422,6 +431,8 @@ def main() -> int:
         max_len=args.max_len,
         beta=args.beta,
         readout=args.readout,
+        spike_grad=args.spike_grad,
+        ultra_eps=args.ultra_eps,
         arch=args.arch,
         n_heads=args.n_heads,
         use_vae=args.use_vae,

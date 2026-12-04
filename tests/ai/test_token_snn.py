@@ -613,3 +613,31 @@ def test_theta_max_zero_is_the_historical_behaviour(vocab):
     model = TokenSNN(vocab, TokenConfig(d_emb=8, d_hidden=8, max_len=16, theta_max=0.0))
     model.train_on(_tiny_pairs(), epochs=2, batch_size=2, lr=5e-2)
     assert float(model.net.threshold) != 0.0
+
+
+def test_ultra_spike_grad_is_forward_backward_consistent(vocab):
+    """arXiv:2602.11206: the soft spike must be the SAME tensor in forward and
+    backward (no detach mismatch). At eps->small it approaches a hard step;
+    its gradient stays bounded and non-vanishing for any eps>0.
+    """
+    import torch
+
+    from ai.ed3n.token_snn import TokenConfig
+
+    cfg = TokenConfig(d_emb=8, d_hidden=8, max_len=16, spike_grad="ultra", ultra_eps=0.2)
+    model = TokenSNN(vocab, cfg, device="cpu")
+    x = torch.linspace(-2, 2, 9, requires_grad=True)
+    s = model.net._spike(x)
+    # Forward is the smooth sigmoid itself (not a detached hard 0/1).
+    assert torch.all((s > 0) & (s < 1))
+    s.sum().backward()
+    assert x.grad is not None
+    assert torch.all(x.grad > 0)  # non-vanishing, bounded by 1/(4*eps)
+    assert torch.all(x.grad <= 1 / (4 * 0.2) + 1e-6)
+
+
+def test_unknown_spike_grad_is_rejected():
+    from ai.ed3n.token_snn import TokenConfig
+
+    with pytest.raises(ValueError, match="spike_grad"):
+        TokenConfig(spike_grad="graded")

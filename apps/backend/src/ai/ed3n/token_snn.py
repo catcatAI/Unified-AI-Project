@@ -88,6 +88,16 @@ class TokenConfig:
     # checkpoint written without them loads and runs unchanged.
     gain_cap: float = 0.0
     surrogate_alpha: float = 5.0
+    # ``spike_grad`` selects the spike function (CORE_GAP research, 2026-12):
+    #   "surrogate" — hard 0/1 forward, soft sigmoid gradient backward (the
+    #                 historical default; forward/backward mismatch).
+    #   "ultra"     — forward-backward-consistent soft spike s = sigmoid(x/eps)
+    #                 (ultradiscretization / max-plus LSE relaxation; Miñoza
+    #                 2026, arXiv:2602.11206). No detach trick: the same smooth
+    #                 dynamics run in both passes. Experimental A/B flag only —
+    #                 not a default and not a score claim until measured.
+    spike_grad: str = "surrogate"
+    ultra_eps: float = 0.2
     # ``readout`` selects what the output head reads each step:
     #   "membrane" — the membrane potential (SLAYER, Shrestha & Orchard
     #                2018: read the last layer's state instead of its
@@ -138,6 +148,8 @@ class TokenConfig:
         # readout is a caller error and should fail before any weights exist.
         if self.readout not in ("spike", "membrane"):
             raise ValueError(f"readout must be 'spike' or 'membrane', got {self.readout!r}")
+        if self.spike_grad not in ("surrogate", "ultra"):
+            raise ValueError(f"spike_grad must be 'surrogate' or 'ultra', got {self.spike_grad!r}")
         if self.arch not in ("rnn", "attention"):
             raise ValueError(f"arch must be 'rnn' or 'attention', got {self.arch!r}")
 
@@ -514,6 +526,10 @@ def _make_net(torch: Any, pad_id: int = 0) -> Any:
             self.threshold = nn.Parameter(torch.tensor(cfg.threshold))
 
         def _spike(self, x: Any) -> Any:
+            if self.cfg.spike_grad == "ultra":
+                # Forward-backward consistent (arXiv:2602.11206): the SAME
+                # smooth spike is used in both passes — no detach mismatch.
+                return torch.sigmoid(x / max(1e-4, float(self.cfg.ultra_eps)))
             # Surrogate gradient: hard forward value, fast-sigmoid derivative.
             hard = (x >= 0).to(x.dtype)
             soft = torch.sigmoid(self.cfg.surrogate_alpha * x)
