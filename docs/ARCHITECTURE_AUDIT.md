@@ -1,5 +1,7 @@
 # Angela AI — 完整架構審計
 
+> **歷史審計快照（非目前架構權威文件，2026-12-05 標記）**：本文包含當時的 pipeline/router 重複分類、`REFLEX_MAP` 與數學結果未傳遞等判斷。現行 `apps/backend/src/services/llm/router.py` 已有 `_pipeline_math_response()` 讀取 `context["_math_result"]`，且目前追蹤程式碼已找不到 `REFLEX_MAP`；因此不得將下文的舊問題描述直接當作現況。要引用目前狀態，請先重新沿實際呼叫鏈驗證。本文保留作為歷史問題紀錄，不在本次審查中整份重寫。
+
 ## 一、信息流全圖
 
 ```
