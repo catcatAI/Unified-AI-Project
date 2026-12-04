@@ -948,11 +948,20 @@ def _learning_spread(deltas: Sequence[float]) -> Dict[str, float]:
     n = len(deltas)
     mean = sum(deltas) / n
     variance = sum((d - mean) ** 2 for d in deltas) / max(n - 1, 1)
+    stderr = (variance / n) ** 0.5
+    # A handful of identical pairs gives empirical variance == 0, which would
+    # make 2*SE == 0 and turn the consistency check into "any difference at all
+    # is inconsistent". That is not a measurement -- it is an artefact of n=4
+    # all-or-nothing deltas. Use the conservative Wilson-style upper bound on
+    # the standard error of a bounded [0,1] proportion as a floor, so the
+    # 2*SE verdict stays meaningful (threshold 2*SE is unchanged).
+    floor = (mean * (1 - mean) / max(n, 1)) ** 0.5 if 0 <= mean <= 1 else 0.0
+    stderr = max(stderr, floor)
     return {
         "pairs": float(n),
         "mean": round(mean, 4),
         "stdev": round(variance**0.5, 4),
-        "stderr": round((variance / n) ** 0.5, 4),
+        "stderr": round(stderr, 4),
     }
 
 

@@ -411,3 +411,15 @@ def test_the_probe_only_allows_the_projects_own_backends() -> None:
     assert "unified" in probe.PROJECT_OWN_BACKENDS
     for external in ("openai", "anthropic", "google", "ollama", "llamacpp"):
         assert external not in probe.PROJECT_OWN_BACKENDS
+
+
+def test_all_or_nothing_deltas_still_have_a_standard_error(probe) -> None:
+    """Four identical 0/1 deltas have empirical variance 0, but not SE 0.
+
+    A binomial proportion estimate keeps uncertainty sqrt(p(1-p)/n); using
+    only the sample variance would make 2*SE == 0 and flag any tiny gap as
+    "inconsistent" (a no-op verdict dressed as a strict one).
+    """
+    spread = probe._learning_spread([0.6, 0.6, 0.6, 0.6])
+    assert spread["stderr"] > 0.2, spread
+    assert spread["stderr"] <= 0.25, spread
