@@ -17003,3 +17003,15 @@ factory 套用；`--inter-layer leakage` A/B。
 leakage 的 response teacher-forcing 較高（0.206→0.231）、val loss 略差；
 **兩臂 exact 仍 0/50**。1 層時 `drive` 不被消耗，故旗標只有 `--layers>=2`
 才有差異——第一次 1 層 A/B 兩臂數字完全相同，如實記錄。結論同 §97：這些機制微調不解決規模缺口；核心分仍 0.00/10。旗標為研究用 A/B，非預設、不計分。
+
+### §97.3 追蹤證據的可重現性核驗（multi-fact R4，2026-12-04）
+
+`data/intelligence_reports/state_accumulation.json`（追蹤的證據）以 HF
+`Lin023/angela-qwen-rmt` 的 `adapter_sweet.pt`（`base=Qwen/Qwen3-0.6B`,
+`memory=32`, `recipe=multi-fact`）重新跑 30 題（`--samples 30 --device cpu`）：
+
+    新測 R1=1/30 R2=4/30 R4=6/30 R6=6/30 CORR=6/30
+    追蹤 R1=1/30 R2=4/30 R4=6/30 R6=6/30 CORR=6/30
+
+逐臂完全一致 → 追蹤證據可重現、無漂移。R4=6/30 仍低於門檻 12/30，
+`core_score_changed=false`；此核驗只證明量測可信，不是能力突破。12 題短測得到 R1=0/12、R4=1/12，與 30 題量級一致（short-sample 波動），如實記錄以避免把短測當作新結論。
