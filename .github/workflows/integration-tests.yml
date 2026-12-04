@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11"]
+        python-version: ["3.11", "3.14"]
 
     steps:
       - name: Checkout code
@@ -50,7 +50,7 @@ jobs:
           # 正確做法：直接跑 -m performance（step 1 已用 not performance 排除）
           cd apps/backend
           python -m pytest tests/integration/ -v --tb=short -m "performance" --junitxml=perf-results.xml
-        if: matrix.python-version == '3.10'
+        if: matrix.python-version == '3.11'
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
@@ -71,7 +71,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
-        if: matrix.python-version == '3.10'
+        if: matrix.python-version == '3.11'
         with:
           file: apps/backend/coverage.xml
           flags: integration-tests
@@ -89,7 +89,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
