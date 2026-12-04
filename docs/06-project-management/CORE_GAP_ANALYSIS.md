@@ -16984,3 +16984,22 @@ loss 略低、train loss 略高，**兩臂都沒有 exact 生成**——與既�
 0 exact」結論一致。此 A/B
 **不能**聲稱突破核心缺口；它只排除「前後向不一致是此規模下的唯一瓶頸」：把不一致拿掉仍不 converge。旗標保留為研究用 A/B，不是預設、不計核心分。核心分仍
 **0.00/10**、adapted 4.94、system 6.41。
+
+### §97.2 NeuronSpark 文獻 A/B：leakage-current 層間訊號（arXiv:2603.16148）
+
+第二篇文獻（NeuronSpark,
+2026）指出「純二元 spike 的層間通訊有表達力瓶頸」，建議層間傳 `(1-beta)*V_post`
+的浮點 leakage current，0/1 spike 只留作神經內部事件。
+`TokenConfig.inter_layer ∈ {spike, leakage}`（預設 spike 不變）在兩個 LIF net
+factory 套用；`--inter-layer leakage` A/B。
+
+同預算 2 層實測（`--limit 2000 --epochs 2 --layers 2 --match-sample 50 --device cpu`）：
+
+| 臂      | val loss (restored ep1) | train loss ep2 | resp_tf | exact |
+| ------- | ----------------------- | -------------- | ------- | ----- |
+| spike   | 3.8378                  | 1.9945         | 0.206   | 0/50  |
+| leakage | 3.8618                  | 1.9680         | 0.231   | 0/50  |
+
+leakage 的 response teacher-forcing 較高（0.206→0.231）、val loss 略差；
+**兩臂 exact 仍 0/50**。1 層時 `drive` 不被消耗，故旗標只有 `--layers>=2`
+才有差異——第一次 1 層 A/B 兩臂數字完全相同，如實記錄。結論同 §97：這些機制微調不解決規模缺口；核心分仍 0.00/10。旗標為研究用 A/B，非預設、不計分。

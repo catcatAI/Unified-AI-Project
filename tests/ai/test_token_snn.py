@@ -640,3 +640,10 @@ def test_unknown_spike_grad_is_rejected():
 
     with pytest.raises(ValueError, match="spike_grad"):
         TokenConfig(spike_grad="graded")
+
+
+def test_unknown_inter_layer_is_rejected():
+    from ai.ed3n.token_snn import TokenConfig
+
+    with pytest.raises(ValueError, match="inter_layer"):
+        TokenConfig(inter_layer="graded")

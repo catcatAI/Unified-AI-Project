@@ -243,6 +243,13 @@ def main() -> int:
     )
     ap.add_argument("--ultra-eps", type=float, default=0.2, help="ultra spike temperature")
     ap.add_argument(
+        "--inter-layer",
+        choices=("spike", "leakage"),
+        default="spike",
+        help="inter-layer signal: binary spikes (default) or NeuronSpark leakage "
+        "current (1-beta)*V_post (arXiv:2603.16148; experimental A/B)",
+    )
+    ap.add_argument(
         "--optimizer",
         choices=("adam", "adafactor"),
         default="adam",
@@ -433,6 +440,7 @@ def main() -> int:
         readout=args.readout,
         spike_grad=args.spike_grad,
         ultra_eps=args.ultra_eps,
+        inter_layer=args.inter_layer,
         arch=args.arch,
         n_heads=args.n_heads,
         use_vae=args.use_vae,

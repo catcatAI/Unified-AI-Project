@@ -98,6 +98,13 @@ class TokenConfig:
     #                 not a default and not a score claim until measured.
     spike_grad: str = "surrogate"
     ultra_eps: float = 0.2
+    # ``inter_layer`` selects the signal passed between stacked LIF layers
+    # (NeuronSpark, arXiv:2603.16148 §3.3): "spike" (binary events, the
+    # historical default) or "leakage" — the floating-point leakage current
+    # (1-beta)*V_post, which the paper reports avoids the expressivity
+    # bottleneck of purely binary inter-layer communication while keeping
+    # 0/1 spikes as the internal event process. Experimental A/B only.
+    inter_layer: str = "spike"
     # ``readout`` selects what the output head reads each step:
     #   "membrane" — the membrane potential (SLAYER, Shrestha & Orchard
     #                2018: read the last layer's state instead of its
@@ -150,6 +157,8 @@ class TokenConfig:
             raise ValueError(f"readout must be 'spike' or 'membrane', got {self.readout!r}")
         if self.spike_grad not in ("surrogate", "ultra"):
             raise ValueError(f"spike_grad must be 'surrogate' or 'ultra', got {self.spike_grad!r}")
+        if self.inter_layer not in ("spike", "leakage"):
+            raise ValueError(f"inter_layer must be 'spike' or 'leakage', got {self.inter_layer!r}")
         if self.arch not in ("rnn", "attention"):
             raise ValueError(f"arch must be 'rnn' or 'attention', got {self.arch!r}")
 
@@ -556,7 +565,12 @@ def _make_net(torch: Any, pad_id: int = 0) -> Any:
                         + skip
                     )
                     spk[layer] = self._spike(self.mem_norm(mem[layer]) - torch.abs(self.threshold))
-                    drive = spk[layer]
+                    # NeuronSpark leakage-current inter-layer signal (A/B).
+                    drive = (
+                        (1.0 - leak) * mem[layer]
+                        if self.cfg.inter_layer == "leakage"
+                        else spk[layer]
+                    )
             if self.cfg.readout == "membrane":
                 out = self.out_norm(mem[self.n_layers - 1])
             else:
@@ -1013,7 +1027,12 @@ def _make_attention_net(torch: Any, pad_id: int = 0) -> Any:
                         + skip
                     )
                     spk[layer] = self._spike(self.mem_norm(mem[layer]) - torch.abs(self.threshold))
-                    drive = spk[layer]
+                    # NeuronSpark leakage-current inter-layer signal (A/B).
+                    drive = (
+                        (1.0 - leak) * mem[layer]
+                        if self.cfg.inter_layer == "leakage"
+                        else spk[layer]
+                    )
             if self.cfg.readout == "membrane":
                 out = self.out_norm(mem[self.n_layers - 1])
             else:
