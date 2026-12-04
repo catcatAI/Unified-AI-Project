@@ -44,3 +44,26 @@ def test_check_detects_a_tampered_artifact(generator, tmp_path) -> None:
 
     artifact.write_text('{"v":2}\n', encoding="utf-8")
     assert generator.main(["--root", str(tmp_path), "--out", str(out), "--check"]) == 1
+
+
+def test_manifest_covers_benchmark_results_and_ham_memory(generator, tmp_path) -> None:
+    """P0 data-life coverage: tracked benchmark results are hashed; HAM memory
+    is volatile (hash not gated) but traceable in the SAME manifest."""
+    bench = tmp_path / "benchmarks" / "results"
+    bench.mkdir(parents=True)
+    (bench / "bench_20261201-000000.json").write_text('{"suite":"math"}\n', encoding="utf-8")
+    ham = tmp_path / "data" / "probe" / "memory"
+    ham.mkdir(parents=True)
+    (ham / "ham_memory.json").write_text('{"facts":1}\n', encoding="utf-8")
+
+    entries = generator.build(tmp_path)["entries"]
+    b = next(e for e in entries if e["path"].endswith("bench_20261201-000000.json"))
+    assert b["namespace"] == "benchmark-result"
+    assert b["producer"] == "scripts/run_benchmarks.py"
+    assert b["verified"] is True
+    assert b["sha256"]
+
+    h = next(e for e in entries if e["path"].endswith("ham_memory.json"))
+    assert h["namespace"] == "ham-memory-volatile"
+    assert h["verified"] is False
+    assert h["sha256"] is None

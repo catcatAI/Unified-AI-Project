@@ -111,6 +111,10 @@ def _producer(rel: str) -> str:
         return "scripts/train_qwen_rmt_fact.py"
     if "angela_qwen_rmt_adapter" in rel:
         return "scripts/train_qwen_rmt.py"
+    if rel.startswith("benchmarks/results/"):
+        return "scripts/run_benchmarks.py"
+    if rel.endswith("ham_memory.json"):
+        return "runtime/HAM"
     name = Path(rel).name
     stem = Path(rel).stem
     return PRODUCERS.get(stem, PRODUCERS.get(name, "unregistered"))
@@ -135,6 +139,12 @@ def collect(root: Path) -> List[dict]:
         ("apps/backend/data/processed", "*_manifest.json", "training-data"),
         ("resources/canon", "catalog.json", "canon"),
         ("docs/06-project-management", "intelligence_report.json", "report"),
+        # P0 data-life coverage (MODEL_AND_LLM_PROGRESS §6): benchmark result
+        # files are tracked, hashed artifacts; HAM memory is runtime state
+        # (volatile, hash not gated) but must still be traceable in the same
+        # manifest instead of living outside it.
+        ("benchmarks/results", "bench_*.json", "benchmark-result"),
+        ("data", "ham_memory.json", "ham-memory-volatile"),
     )
     entries: List[dict] = []
     seen = set()
@@ -146,13 +156,17 @@ def collect(root: Path) -> List[dict]:
             if rel in seen:
                 continue
             seen.add(rel)
-            if rel.startswith(VOLATILE_PREFIXES):
+            if rel.startswith(VOLATILE_PREFIXES) or namespace == "ham-memory-volatile":
                 entries.append(
                     {
                         "path": rel,
                         "type": path.suffix.lstrip("."),
-                        "namespace": "runtime-volatile",
-                        "producer": "runtime",
+                        "namespace": (
+                            namespace if namespace == "ham-memory-volatile" else "runtime-volatile"
+                        ),
+                        "producer": (
+                            "runtime/HAM" if namespace == "ham-memory-volatile" else "runtime"
+                        ),
                         "schema_version": SCHEMA_VERSION,
                         "size": path.stat().st_size,
                         "sha256": None,
