@@ -285,6 +285,49 @@ class TestGardenLearnGate:
 
         assert _should_garden_learn("隨便問", self._resp(**kwargs)) is False
 
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"text": ""},
+            {"error": "boom"},
+            {"model": "honest-no-answer"},
+            {"backend": "local-fallback", "text": "short"},
+            {"text": "User，這個問題我目前還沒有足夠的知識"},
+        ],
+    )
+    def test_training_quarantine_refuses_pollution(self, kwargs):
+        """Training-entry quarantine (data-life P0) must reject the same
+        garbage the GARDEN gate rejects — one definition, no drift."""
+        from apps.backend.src.services.chat_service import _training_quarantine_pass
+
+        assert _training_quarantine_pass(self._resp(**kwargs)) is False
+
+    def test_training_quarantine_accepts_real_answer(self):
+        from apps.backend.src.services.chat_service import _training_quarantine_pass
+
+        assert _training_quarantine_pass(self._resp()) is True
+
+    async def test_continuous_learning_is_quarantined(self, chat_service):
+        """The ED3N continuous-learning path must not record a fallback turn."""
+        from unittest.mock import AsyncMock
+
+        chat_service._continuous_learning = SimpleNamespace(process_interaction_async=AsyncMock())
+        chat_service._training_coordinator = SimpleNamespace(
+            should_skip=AsyncMock(return_value=False),
+            record_training=AsyncMock(),
+        )
+        bad = self._resp(model="honest-no-answer")
+        await chat_service._process_continuous_learning("隨便問", bad, {})
+        chat_service._continuous_learning.process_interaction_async.assert_not_called()
+        chat_service._training_coordinator.record_training.assert_not_called()
+        good = self._resp()
+        await chat_service._process_continuous_learning("光合作用是什麼", good, {})
+        chat_service._continuous_learning.process_interaction_async.assert_called_once()
+        # Provenance is recorded so the training entry is traceable (data-life P0).
+        args = chat_service._training_coordinator.record_training.call_args.args
+        assert args[4][0]["provenance"] == "live-turn/quarantine-pass"
+        assert args[4][0]["backend"] == "llama.cpp"
+
     async def test_process_skips_garden_call(self, chat_service):
         from unittest.mock import MagicMock
 

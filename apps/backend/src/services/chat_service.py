@@ -83,6 +83,30 @@ def _should_garden_learn(user_message: Any, response: Any) -> bool:
         return False
 
 
+def _training_quarantine_pass(response: Any) -> bool:
+    """Training-entry quarantine (data-life P0): refuse live-turn output that
+    is a refusal / fallback / error / canned line. The 2026-10-10 audit found
+    these were baked into learning with high confidence (the live twin of the
+    template-poison loop); every learning entry point must pass this gate.
+
+    Reuses the GARDEN guards so there is ONE definition of "unservable output"
+    (no drift between the two paths). Fail-closed: a broken guard never lets
+    polluted text into training.
+    """
+    try:
+        text = _garden_field(response, "text") or ""
+        if not isinstance(text, str) or not text.strip():
+            return False
+        if _garden_field(response, "error"):
+            return False
+        if not _garden_guard_model_backend(response, text):
+            return False
+        return _garden_guard_unservable(text)
+    except Exception:
+        logger.warning("Training quarantine failed; refusing to learn", exc_info=True)
+        return False
+
+
 class ChatService:
     """聊天服務 — 透過 AngelaLLMService 生成回應。"""
 
@@ -941,6 +965,9 @@ class ChatService:
         if not self._continuous_learning:
             return
         try:
+            if not _training_quarantine_pass(response):
+                logger.debug("Skipping continuous learning — quarantined response")
+                return
             if self._training_coordinator:
                 if await self._training_coordinator.should_skip("general", user_message):
                     logger.debug("Skipping continuous learning — duplicate input")
@@ -954,7 +981,15 @@ class ChatService:
                     "ed3n",
                     1,
                     0.5,
-                    [{"input": user_message, "output": response.text}],
+                    [
+                        {
+                            "input": user_message,
+                            "output": response.text,
+                            "provenance": "live-turn/quarantine-pass",
+                            "model": _garden_field(response, "model"),
+                            "backend": _garden_field(response, "backend"),
+                        }
+                    ],
                 )
         except Exception as e:
             logger.warning("Continuous learning interaction failed: %s", e)
@@ -979,7 +1014,15 @@ class ChatService:
                     "garden",
                     1,
                     0.5,
-                    [{"input": user_message, "output": response.text}],
+                    [
+                        {
+                            "input": user_message,
+                            "output": response.text,
+                            "provenance": "live-turn/quarantine-pass",
+                            "model": _garden_field(response, "model"),
+                            "backend": _garden_field(response, "backend"),
+                        }
+                    ],
                 )
             if self._garden_learn_count % 100 == 0:
                 garden_state_dir = os.path.join(self._cl_state_dir, "garden_state")
