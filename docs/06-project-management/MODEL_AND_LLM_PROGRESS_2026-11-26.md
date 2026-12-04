@@ -221,6 +221,9 @@ trace）**部分已有**：
   `ai_al_manifest.json`。
 - **缺口**：HAM 記憶、checkpoint、benchmark 結果、**訓練入口 quarantine gate**
   仍未納入同一 manifest；retention decision trace 未暴露。
+- **更新（2026-12-04）**：上述缺口已補齊——benchmark 結果與 HAM 記憶進統一 manifest（`09415093f`）、訓練入口 quarantine
+  gate + provenance（`9fc7aa1c3`）、metadata-only retention decision
+  trace（`fe2bfbd9f`）；checkpoint 本就作 runtime-volatile 條目收錄。本段保留原始快照，以更新註記為準。
 - **因此 P0 的正確做法是擴充既有 manifest，不是重造一份。**
 
 ## 7.1 與其他 AI 模型的對比：到底有什麼能比？

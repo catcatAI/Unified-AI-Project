@@ -38,14 +38,14 @@
 
 ## 4. 為「數據生命」放棄了什麼（如實）
 
-| 放棄                       | 原因                                                                                                     | 證據                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 通用語言能力               | base 凍結、只訓 LoRA r=8 + mem；為了讓 state 可訓練、可消融                                              | 答案重複（「巴黎巴黎」「紅紅色的」）；自然對話僅小集合           |
-| 泛化／通用記憶             | 寫入監督只針對合成 fact 與有限關係族                                                                     | 留出關係句式 28/30，但仍非通用；tau 是設計不是學得               |
-| 全域聊天路徑整合           | `stateful_runtime` 是 hash-bucket 佔位 tokenizer、故意不寫回覆；硬接會餵垃圾 token 並把表層答案冒名 core | §10；`stateful_runtime.py` 模組說明                              |
-| 對外核心分從 0.00 變成非零 | 要計入就須改 benchmark details 與量測定義，是人為決定                                                    | §10.1；`report_intelligence.py` 只認 details 的 backend+passed   |
-| 大規模語料／參數           | 資源有限（15GB RAM、XPU 不穩）                                                                           | 477k sessions/206M tokens；0.6B base                             |
-| 完整資料生命週期           | P0 缺口：HAM/checkpoint/benchmark 未進統一 manifest、retention trace 未暴露；新 adapter 已補進（見 §6）  | `MODEL_AND_LLM_PROGRESS` §6；`gen_artifact_manifest.py` CRITICAL |
+| 放棄                       | 原因                                                                                                                                          | 證據                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 通用語言能力               | base 凍結、只訓 LoRA r=8 + mem；為了讓 state 可訓練、可消融                                                                                   | 答案重複（「巴黎巴黎」「紅紅色的」）；自然對話僅小集合           |
+| 泛化／通用記憶             | 寫入監督只針對合成 fact 與有限關係族                                                                                                          | 留出關係句式 28/30，但仍非通用；tau 是設計不是學得               |
+| 全域聊天路徑整合           | `stateful_runtime` 是 hash-bucket 佔位 tokenizer、故意不寫回覆；硬接會餵垃圾 token 並把表層答案冒名 core                                      | §10；`stateful_runtime.py` 模組說明                              |
+| 對外核心分從 0.00 變成非零 | 要計入就須改 benchmark details 與量測定義，是人為決定                                                                                         | §10.1；`report_intelligence.py` 只認 details 的 backend+passed   |
+| 大規模語料／參數           | 資源有限（15GB RAM、XPU 不穩）                                                                                                                | 477k sessions/206M tokens；0.6B base                             |
+| 完整資料生命週期           | P0 缺口：HAM/checkpoint/benchmark 未進統一 manifest、retention trace 未暴露；新 adapter 已補進（見 §6）。**2026-12-04 更新：已補齊**，見下 §8 | `MODEL_AND_LLM_PROGRESS` §6；`gen_artifact_manifest.py` CRITICAL |
 
 ## 5. 因此不能說 / 可以說
 
@@ -70,3 +70,19 @@ adapter」與「HF 上傳副本
 
 這把新模型的資料生命從「文件雛型」升成「可機械守門」。仍剩下的 P0 缺口是 HAM/checkpoint/benchmark 全景統一 manifest 與 retention
 trace（屬整個專案，不是這個模型專有）。
+
+## 8. 資料生命 P0 補齊（2026-12-04）
+
+本節更新 §4/§5 的 P0 缺口（原快照保留，以本節為準）：
+
+| 原缺口                    | 補齊方式                                                                                                            | commit      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------- |
+| benchmark/HAM 進 manifest | 統一 manifest 新增 `benchmark-result`（hash）與 `ham-memory-volatile`（可追溯、不 hash）namespace，附契約測試       | `09415093f` |
+| 訓練入口 quarantine gate  | `_training_quarantine_pass()` 複用 GARDEN 單一守衛 definition，套到 ED3N continuous-learning；訓練紀錄帶 provenance | `9fc7aa1c3` |
+| retention decision trace  | `HAMMemoryManager.get_retention_trace()`：metadata-only、bounded 200、`_prune_decision()` 單一來源                  | `fe2bfbd9f` |
+
+checkpoint 本就以 `runtime-volatile` 條目收錄（hash 不門禁，但可追溯）。
+
+**驗收**：`check_fact_gates` ALL PASS；CI 順序全量 11501 passed / 195 skipped /
+0
+failed。核心分 0.00/10 與研究 done_when 不變——以上屬工程可追溯性，不是能力宣稱。
