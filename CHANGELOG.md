@@ -15,6 +15,31 @@ and this project adheres to
 
 ### Added
 
+- **神經學習因果診斷（Phase 2–5：凍結協議）**（2026-12-05）：新增
+  `scripts/run_learning_causal_protocol.py`，以凍結題庫、凍結分類器與事先登記的門檻，在 5 個
+  `PYTHONHASHSEED` 獨立 process 上跑 A–F 八個隔離臂。結果
+  `data/intelligence_reports/neural_learning_causal_protocol.json`：L2 成立（in-session
+  base precise 15/15）、L3 未成立（權重臂 0/15）、記錄層因果成立（3→0→3，5/5
+  seeds），但記錄層對干擾／控制題洩漏 15/15、多事實組合題全為 echo。評分在執行中兩度收緊（控制題不再算命中、只看 precise），未放寬任何門檻；結論寫入
+  `LEARNING_CAUSAL_DIAGNOSIS_RESULTS.md` §10。
+
+- **神經學習因果診斷（Phase 0–1）**（2026-12-05）：執行
+  `ANGELA_NEURAL_LEARNING_CAUSAL_DIAGNOSIS_PLAN_2026-12-05.md` 的 Phase
+  0–1，新增唯讀診斷儀器 `scripts/diagnose_neural_learning_chain.py`（A cold／B
+  in-session／C full
+  checkpoint／D 現行白名單／D2 依語意白名單／G 事實當目標，含 checkpoint
+  manifest 與參數差分），產出
+  `docs/06-project-management/LEARNING_CAUSAL_DIAGNOSIS_RESULTS.md`、
+  `data/intelligence_reports/neural_learning_causal_baseline.json`、
+  `data/intelligence_reports/neural_learning_state_diff.json`。實測：學習入口確實寫入權重（Δ
+  0.537–0.658、SNN
+  84→93、非零 148→274），但探針把引擎客套回覆當事實目標，且 wiped 臂白名單丟掉
+  `dictionary.json` 使字典只剩 3 條——該臂判為
+  `INVALID`。未修改訓練演算法、門檻或答案判定。
+
+- **進度整理文件落地（進度摘要持久化）**（2026-12-04）：將統一進度摘要（工作區狀態、驗證總結、全倉 pytest、具體進展、誠實缺口、限制）持久化為
+  `docs/06-project-management/PROGRESS_2026-12-04.md`；CHANGELOG 同步；相關生成檔（專案地圖等）已重生。
+
 - **tiered_state compositional
   encoding（容器 codebook 可攜性 B1 修）**（2026-12-01）：將 tiered_state 的 slot 編碼從 opaque
   pair-hash（hash(key,value) 作為單一不透明碼）改為 compositional 分開存儲：base+1
@@ -268,6 +293,15 @@ and this project adheres to
   0.125 只是抽樣噪音）。
 
 ### Changed
+
+- **GARDEN 記錄層召回選擇性**（2026-12-05）：`_retrieval_targets`
+  加入資訊性重疊門檻（只接受至少兩個「非每筆記錄都有」的概念），不再把所有重疊記錄的輸出合併。凍結協議量測：關係干擾題與未教主詞題的洩漏 15/15
+  → 0/15，base／paraphrase／form_change 精確命中維持 15/15。decode
+  gate、分類器、教學語意均未更動。詳見
+  `docs/06-project-management/fixes/FACT_RECALL_SELECTIVITY_FIX.md`。
+- **GARDEN 記錄身分（單一記錄選擇性）**（2026-12-05）：教學時把該次學習新長出的概念（扣掉目標側）存為記錄身分，並快照這些概念的表面 form，二者都隨 checkpoint 保存；查詢必須含全部識別概念、且每個概念都有表面證據（表面詞原樣出現，或以連續字串覆蓋至少一半且不少於兩字）才可召回，因此能分辨「同主詞不同關係」與「同關係的改寫」，而不靠相似度分數或 key 在位性。沒有身分／沒有快照的舊記錄與 batch 路徑退回兩概念規則。凍結協議單一記錄臂（5
+  seeds）：未教主詞洩漏 0/5、同主詞不同關係洩漏 0/5（存檔重載亦皆 0/5），教過的主詞／paraphrase／form_change 各 5/5 精確；三事實臂維持控制／干擾 0/15、三種問法 15/15。兩個原本的 strict
+  xfail 現在都是真正斷言，`tests/ai` 3,990 passed、107 skipped、0 xfailed。
 
 - **`neural_share` 棘輪 0.20 →
   0.12（人工授權，2026-12-04）**：深度追查證實占比從 22.7% 降到 12.77% 是
