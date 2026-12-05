@@ -136,6 +136,11 @@ class _ReflexTable:
 _DECODE_GATE = 0.15
 
 
+def _surface_norm(text: str) -> str:
+    """Fold case and drop whitespace so surface forms compare across spacing."""
+    return "".join(str(text or "").lower().split())
+
+
 def _slot_budget(n_input: int) -> tuple:
     """Return (anchor_slots, snn_slots) for an input of *n_input* concept keys.
 
@@ -862,6 +867,17 @@ class GARDENEngine:
         self._learned_index: Dict[str, set] = {}
         self._learned_next_id = 0
         self._learned_recall_cap = limit_value("learned_recall_cap", 5000)
+        # The concepts this learning call actually had to grow — the record's
+        # identity (subject and relation concepts).  Shared/preset vocabulary
+        # (particles such as 是) cannot identify a record, and a store holding a
+        # single record has no cross-record statistics to filter on, so identity
+        # has to be remembered when the fact is learned rather than inferred
+        # from how many records happen to share a concept.
+        self._learned_identifying: Dict[int, frozenset] = {}
+        # Surface forms of each identity concept, captured at learn time so the
+        # selectivity gate can ask for surface evidence, not just key presence
+        # (the dictionary reaches a *different* relation by similarity).
+        self._learned_identifying_spans: Dict[int, Dict[str, Tuple[str, ...]]] = {}
 
         # Structural-template store (the SNN's own key space, separate from
         # the dictionary's token keys).  "Dictionary is dictionary, SNN is
@@ -1135,7 +1151,12 @@ class GARDENEngine:
         self._last_confidence = 0.85 if snn_conf >= 0.3 else 0.60
         return filled
 
-    def _record_learned(self, input_keys: Dict[str, float], output_keys: Dict[str, float]) -> None:
+    def _record_learned(
+        self,
+        input_keys: Dict[str, float],
+        output_keys: Dict[str, float],
+        identifying: Optional[Any] = None,
+    ) -> None:
         """Record an input-concept set -> output-concept set in the provenance
         store so process() can surface learned output tokens whose Hebbian
         weight never reaches the SNN/decode threshold on a single pass.
@@ -1155,6 +1176,16 @@ class GARDENEngine:
         self._learned_next_id += 1
         concepts = frozenset(input_keys.keys())
         self._learned_recall[rec_id] = (concepts, dict(output_keys))
+        # Identity = grown concepts that also occur in the input side.  Callers
+        # that know which concepts were new pass them in; without them the
+        # record falls back to the overlap rule in ``_retrieval_targets``.
+        # The target side is excluded: a question never restates the answer, so
+        # counting the object as part of a record's identity would make every
+        # question fail to match.
+        identified = (frozenset(identifying or ()) & concepts) - frozenset(output_keys)
+        if identified:
+            self._learned_identifying[rec_id] = identified
+            self._capture_identity_spans(rec_id, identified)
         self._learned_order.append(rec_id)
         for c in concepts:
             self._learned_index.setdefault(c, set()).add(rec_id)
@@ -1163,6 +1194,8 @@ class GARDENEngine:
         while len(self._learned_recall) > self._learned_recall_cap and self._learned_order:
             old_id = self._learned_order.popleft()
             old_rec = self._learned_recall.pop(old_id, None)
+            self._learned_identifying.pop(old_id, None)
+            self._learned_identifying_spans.pop(old_id, None)
             if old_rec is None:
                 continue
             for c in old_rec[0]:
@@ -1172,10 +1205,106 @@ class GARDENEngine:
                     if not slot:
                         self._learned_index.pop(c, None)
 
+    def _capture_identity_spans(self, rec_id: int, identified: frozenset) -> None:
+        """Snapshot the surface forms of a record's identity concepts.
+
+        Taken at learn time so the selectivity gate compares against what the
+        teacher actually said, even if the dictionary is extended later.
+        """
+        spans: Dict[str, Tuple[str, ...]] = {}
+        for concept in identified:
+            entry = self.dictionary.entries.get(concept)
+            forms = tuple(form for form in (entry.surface_forms.values() if entry else ()) if form)
+            if forms:
+                spans[concept] = forms
+        if spans:
+            self._learned_identifying_spans[rec_id] = spans
+
+    @staticmethod
+    def _longest_common_run(a: str, b: str) -> int:
+        """Length of the longest contiguous substring shared by ``a`` and ``b``."""
+        if not a or not b:
+            return 0
+        best = 0
+        prev = [0] * (len(b) + 1)
+        for ch in a:
+            cur = [0] * (len(b) + 1)
+            for j, other in enumerate(b, 1):
+                if ch == other:
+                    cur[j] = prev[j - 1] + 1
+                    if cur[j] > best:
+                        best = cur[j]
+            prev = cur
+        return best
+
+    @classmethod
+    def _surface_match(cls, form: str, haystack: str) -> bool:
+        """Does ``haystack`` carry this surface form, verbatim or as a rewrite?
+
+        Verbatim containment always counts.  Otherwise the query must recover at
+        least half of the form (and no fewer than two characters) as one
+        contiguous run.  That is exactly the difference between a paraphrase of
+        the same relation (taught ``的首都是`` vs asked ``的首都叫做`` → ``的首都``)
+        and a different relation (asked ``的語言是`` → only the particle ``的``).
+        """
+        surface = _surface_norm(form)
+        if not surface:
+            return False
+        if surface in haystack:
+            return True
+        run = cls._longest_common_run(surface, haystack)
+        return run >= 2 and run * 2 >= len(surface)
+
+    def _identity_surface_ok(self, rec_id: int, required: frozenset, text: str) -> bool:
+        """Does the question carry surface evidence for every identity concept?
+
+        Key presence is not evidence: the dictionary's similarity path routes a
+        *different* relation onto the same concept key, so a question that never
+        asked about the fact still contains it.  The surface evidence kept at
+        learn time is what separates the two.  Records without captured spans
+        (batch path, checkpoints written before this field) keep the key rule.
+        """
+        spans = self._learned_identifying_spans.get(rec_id)
+        if not spans:
+            return True
+        haystack = _surface_norm(text)
+        for concept in required:
+            forms = spans.get(concept)
+            if not forms or not any(self._surface_match(form, haystack) for form in forms):
+                return False
+        return True
+
+    def _record_may_answer(
+        self,
+        rec_id: int,
+        overlap: set,
+        input_set: set,
+        generic: set,
+        text: str = "",
+    ) -> bool:
+        """Selectivity gate: may this record supply output for this query?
+
+        A record that remembers its own identity (the concepts learning had to
+        grow) is eligible only when the query carries *all* of them and shows
+        surface evidence for them: a question about a different relation, or
+        about an unseen subject, is missing one or the other.  Records without
+        stored identity (batch path, legacy checkpoints) keep the
+        informative-overlap rule.
+        """
+        required = self._learned_identifying.get(rec_id, frozenset()) - generic
+        if required:
+            if not required <= input_set:
+                return False
+            if text and not self._identity_surface_ok(rec_id, required, text):
+                return False
+            return True
+        return len(overlap - generic) >= 2
+
     def _retrieval_targets(
         self,
         input_keys: Dict[str, float],
         slots: Optional[int] = None,
+        text: str = "",
     ) -> Dict[str, float]:
         """Return the strongest *learned* output targets for the active input.
 
@@ -1205,6 +1334,26 @@ class GARDENEngine:
         for c in input_set:
             cand_ids |= self._learned_index.get(c, set())
 
+        # Selectivity gate (2026-12-05).  A record may supply targets only when
+        # the query shares at least two of its *informative* concepts — concepts
+        # that do not appear in every record, so particles and shared tokens do
+        # not count.  Without this, every record with any overlap merged its
+        # outputs into the answer: scripts/run_learning_causal_protocol.py
+        # measured it as 15/15 leakage on relation-distractor and
+        # untrained-subject questions, and the answer contained all three taught
+        # objects at once.
+        #
+        # The earlier form of this gate ("every concept unique to one record")
+        # degenerates when the store holds a single record, where every concept
+        # is trivially unique; counting informative overlap keeps that case
+        # selective too.
+        record_count = len(self._learned_recall)
+        generic = (
+            {key for key, ids in self._learned_index.items() if len(ids) == record_count}
+            if record_count >= 2
+            else set()
+        )
+
         acc: Dict[str, float] = {}
         for rec_id in cand_ids:
             rec = self._learned_recall.get(rec_id)
@@ -1212,7 +1361,7 @@ class GARDENEngine:
                 continue
             in_set, out_keys = rec
             overlap = in_set & input_set
-            if not overlap:
+            if not self._record_may_answer(rec_id, overlap, input_set, generic, text):
                 continue
             # Overlap-weighted: shared concepts -> stronger learned target.
             w = len(overlap) / max(1.0, len(in_set))
@@ -1279,7 +1428,7 @@ class GARDENEngine:
         return None
 
     def _merge_rescue_targets(
-        self, network_output: Dict[str, float], input_keys: Dict[str, float]
+        self, network_output: Dict[str, float], input_keys: Dict[str, float], text: str = ""
     ) -> Dict[str, float]:
         """Stage 6.5: Anchor calibration — single-pass Hebbian weights never
         reach the SNN spike/decode threshold, so forward() alone never
@@ -1290,7 +1439,9 @@ class GARDENEngine:
         associations actually surface. Inert when nothing was learned for the
         active input.
         """
-        rescue = self._retrieval_targets(input_keys, slots=_slot_budget(len(input_keys))[1])
+        rescue = self._retrieval_targets(
+            input_keys, slots=_slot_budget(len(input_keys))[1], text=text
+        )
         if not rescue:
             return network_output
         w_max = max(rescue.values())
@@ -1438,7 +1589,7 @@ class GARDENEngine:
         self._last_network_output = network_output
 
         # Stage 6.5: Anchor calibration (learned-target rescue merge)
-        network_output = self._merge_rescue_targets(network_output, input_keys)
+        network_output = self._merge_rescue_targets(network_output, input_keys, text)
         self._last_network_output = network_output
 
         # Stage 7: Anchored decode
@@ -1790,7 +1941,7 @@ class GARDENEngine:
         # Compute input/output keys
         input_keys = self.dictionary.encode(user_text)
         output_keys = self.dictionary.encode(response_text)
-        self._record_learned(input_keys, output_keys)
+        self._record_learned(input_keys, output_keys, identifying=new_keys)
 
         # Hebbian update
         delta = 0.0
@@ -2231,6 +2382,22 @@ class GARDENEngine:
                 [list(concepts), dict(out_keys)]
                 for _rec_id, (concepts, out_keys) in self._learned_recall.items()
             ],
+            # Per-record identity concepts, aligned with ``learned_recall`` above
+            # so a checkpoint reload keeps the selectivity the store had when
+            # the fact was learned (see ``_retrieval_targets``).
+            "learned_identifying": [
+                sorted(self._learned_identifying.get(rec_id, ())) for rec_id in self._learned_recall
+            ],
+            # Surface forms of those identity concepts (learn-time snapshot), so
+            # a reloaded checkpoint can still tell a reworded relation from a
+            # different one instead of trusting key presence alone.
+            "learned_identifying_spans": [
+                {
+                    key: list(forms)
+                    for key, forms in self._learned_identifying_spans.get(rec_id, {}).items()
+                }
+                for rec_id in self._learned_recall
+            ],
             "learned_next_id": self._learned_next_id,
             # Reflex patterns are engine state too: without this, a checkpoint
             # load would silently drop the config-reflex patterns (e.g.
@@ -2261,7 +2428,12 @@ class GARDENEngine:
                 "confidence": float(entry.get("confidence", 0.0)),
             }
 
-    def _load_meta_learned(self, saved_learned: Any) -> None:
+    def _load_meta_learned(
+        self,
+        saved_learned: Any,
+        saved_identifying: Any = None,
+        saved_spans: Any = None,
+    ) -> None:
         """Restore the provenance store (composition layer).  If the
         checkpoint predates provenance persistence (or stores none),
         learned recall starts empty and rebuilds on the next learn pass.
@@ -2271,13 +2443,31 @@ class GARDENEngine:
         self._learned_recall = {}
         self._learned_index = {}
         self._learned_order = deque()
-        for rec_id, (concepts, out_keys) in enumerate(saved_learned):
+        self._learned_identifying = {}
+        self._learned_identifying_spans = {}
+        saved_keys = saved_identifying if isinstance(saved_identifying, list) else []
+        span_rows = saved_spans if isinstance(saved_spans, list) else []
+        for position, (concepts, out_keys) in enumerate(saved_learned):
             if not concepts or not out_keys:
                 continue
+            rec_id = position
             self._learned_recall[rec_id] = (frozenset(concepts), out_keys)
             self._learned_order.append(rec_id)
             for c in concepts:
                 self._learned_index.setdefault(c, set()).add(rec_id)
+            keys = saved_keys[position] if position < len(saved_keys) else None
+            if keys:
+                identity = frozenset(keys) & frozenset(concepts)
+                self._learned_identifying[rec_id] = identity
+                raw_spans = span_rows[position] if position < len(span_rows) else None
+                if isinstance(raw_spans, dict):
+                    spans = {
+                        key: tuple(forms)
+                        for key, forms in raw_spans.items()
+                        if key in identity and isinstance(forms, (list, tuple)) and forms
+                    }
+                    if spans:
+                        self._learned_identifying_spans[rec_id] = spans
         self._learned_next_id = max(self._learned_recall.keys(), default=-1) + 1
 
     def _load_meta_reflex(self, saved_reflex: Any) -> None:
@@ -2312,7 +2502,11 @@ class GARDENEngine:
             self._query_count = meta.get("query_count", 0)
             self._learn_count = meta.get("learn_count", 0)
             self._load_meta_templates(meta.get("templates"))
-            self._load_meta_learned(meta.get("learned_recall"))
+            self._load_meta_learned(
+                meta.get("learned_recall"),
+                meta.get("learned_identifying"),
+                meta.get("learned_identifying_spans"),
+            )
             self._learned_next_id = meta.get("learned_next_id", self._learned_next_id)
             self._load_meta_reflex(meta.get("reflex_patterns"))
         self._presets_loaded = True
