@@ -44,10 +44,44 @@ CORPUS = REPO / "data" / "core_corpus"
 
 
 class GatedQwenRMT(QwenRMT):
-    def __init__(self, base, memory: int = 32, slots: int = 8):
+    def __init__(
+        self,
+        base,
+        memory: int = 32,
+        slots: int = 8,
+        key_mode: str = "proj",
+        read_address: bool = False,
+        empty_init: str = "zeros",
+    ):
         super().__init__(base, memory)
         if int(slots) < 1:
             raise ValueError(f"slots must be >= 1, got {slots!r}")
+        if key_mode not in ("proj", "content"):
+            raise ValueError(f"key_mode must be proj|content, got {key_mode!r}")
+        # read_address: weight each slot by query-key attention at READ time.
+        # The keys are the slot contents themselves (differentiable), so the
+        # query projection is trained by the LM loss instead of staying random.
+        if empty_init not in ("zeros", "mem"):
+            raise ValueError(f"empty_init must be zeros|mem, got {empty_init!r}")
+        # zeros = historical. mem = fill empty slots with the model's own memory
+        # prior. Exact zeros in the read block give NaN gradients in the base
+        # backward (diagnosed 2026-12-10: read-only zeros -> NaN, small non-zero
+        # -> finite; the 500-step training went NaN by step 200).
+        self.empty_init = empty_init
+        self.read_address = bool(read_address)
+        if self.read_address:
+            self.read_query_proj = nn.Linear(
+                base.config.hidden_size, base.config.hidden_size, bias=False
+            )
+            # Zero init = uniform slot weights at step 0. A random projection
+            # saturates the temperature-0.1 softmax and the 500-step run went
+            # NaN by step 200 (2026-12-10); this starts from the average read.
+            nn.init.zeros_(self.read_query_proj.weight)
+        # proj    = historical: slot_key_proj (a parameter with NO gradient path
+        #           in the write rule -- it is never trained).
+        # content = use the written content itself as the address key, so the
+        #           address is the fact rather than an untrained projection.
+        self.key_mode = key_mode
         # slots > 1 = per-slot write with content addressing + hit overwrite.
         # Write-rule result (STATE_LAB_RESULTS_2026-12-01): a rule that decays
         # every key loses capacity (0 at k=8), a per-slot overwrite keeps it
@@ -74,6 +108,7 @@ class GatedQwenRMT(QwenRMT):
         gate_on: bool = True,
         state_off: bool = False,
         return_hs: bool = False,
+        write: bool = True,
     ):
         """state_off=True zeroes ONLY the read memory: identical LoRA/base/
         write-memory path otherwise. Fair control for 'what does state add?'
@@ -82,7 +117,11 @@ class GatedQwenRMT(QwenRMT):
         return_hs=True also returns the last hidden states, so a probe can read
         the WRITE block (positions ``read_len .. read_len+n-1``) and measure
         whether the model's own hidden states carry a usable address key. It
-        changes no numbers; the default path returns the same two values."""
+        changes no numbers; the default path returns the same two values.
+
+        write=False is a READ-ONLY turn: the input state is returned unchanged,
+        so asking a question cannot consume or evict a fact slot. Default True
+        keeps every historical number bit-for-bit."""
         emb = self.base.get_input_embeddings()(ids)
         b, n = ids.shape
         m = self.memory
@@ -93,10 +132,37 @@ class GatedQwenRMT(QwenRMT):
             # to the same self.mem makes content addressing useless: all slots
             # have identical keys, so every write collides into slot 0 and older
             # facts are silently overwritten.
-            bank = torch.zeros(b, self.slots, m, d, device=emb.device, dtype=emb.dtype)
+            if self.empty_init == "mem":
+                bank = (
+                    self.mem.unsqueeze(0)
+                    .unsqueeze(0)
+                    .expand(b, self.slots, m, d)
+                    .to(device=emb.device, dtype=emb.dtype)
+                    .clone()
+                )
+            else:
+                bank = torch.zeros(b, self.slots, m, d, device=emb.device, dtype=emb.dtype)
         else:
             bank = state.reshape(b, self.slots, m, -1)
-        read_mem = bank.reshape(b, read_len, -1)
+        if self.read_address:
+            slot_repr = bank.mean(dim=2)  # [b, slots, d] -- the content itself
+            q_key = self.read_query_proj(emb.mean(dim=1))  # [b, d]
+
+            # eps INSIDE the sqrt, not F.normalize: at the first turn both q_key
+            # and the empty bank are zero, and sqrt's derivative at 0 is NaN
+            # (0/0); clamp alone does not help because NaN * 0 = NaN. The
+            # 2026-12-10 smokes went NaN by step 1-5 because of this.
+            def _unit(x: torch.Tensor) -> torch.Tensor:
+                return x / (x.pow(2).sum(dim=-1, keepdim=True) + 1e-6).sqrt()
+
+            q_norm = _unit(q_key).unsqueeze(1)
+            s_norm = _unit(slot_repr).transpose(1, 2)
+            weights = torch.softmax((q_norm @ s_norm).squeeze(1) / 0.1, dim=-1)  # [b, slots]
+            # * slots keeps the uniform-weight read at the historical scale
+            # (plain concatenation); only the RELATIVE weights are new.
+            read_mem = (bank * (weights * self.slots)[:, :, None, None]).reshape(b, read_len, -1)
+        else:
+            read_mem = bank.reshape(b, read_len, -1)
         write_mem = self.mem.unsqueeze(0).expand(b, -1, -1)
         if gate_on:
             g = torch.sigmoid(self.mem_gate(emb[:, 0, :])).unsqueeze(-1)  # [b,1,1]
@@ -107,14 +173,20 @@ class GatedQwenRMT(QwenRMT):
         out = self.base(inputs_embeds=inputs, output_hidden_states=True, use_cache=False)
         hs = out.hidden_states[-1]
         written = self.mem_write(hs[:, read_len + n :, :])
-        if self.slots == 1:
+        if not write:
+            new_state = bank.reshape(b, read_len, -1)
+        elif self.slots == 1:
             new_state = written
         else:
             # Content addressing + hit overwrite + LRU eviction:
             # compute a key for this write, find the matching slot (cos >= tau),
             # else first empty slot, else LRU slot. Overwrite that slot in place.
             write_block = hs[:, read_len + n :, :]  # [b, m, d]
-            write_key = self.slot_key_proj(write_block.mean(dim=1))  # [b, d]
+            write_key = (
+                written.mean(dim=1)
+                if self.key_mode == "content"
+                else self.slot_key_proj(write_block.mean(dim=1))
+            )  # [b, d]
 
             bank = bank.clone()  # [b, slots, m, d]
             with torch.no_grad():
@@ -158,7 +230,34 @@ def main() -> int:
     p.add_argument("--synthetic-ratio", type=float, default=0.3)
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="xpu")
     p.add_argument("--slots", type=int, default=1, help="number of memory slots (1=historical)")
+    p.add_argument(
+        "--key-mode",
+        choices=("proj", "content"),
+        default="proj",
+        help="slot address key: proj (historical, untrained projection) or content (the written fact)",
+    )
+    p.add_argument(
+        "--read-address",
+        action="store_true",
+        help="weight slots by query-key attention at read time (trains read_query_proj)",
+    )
+    p.add_argument(
+        "--empty-init",
+        choices=("zeros", "mem"),
+        default="zeros",
+        help="empty-slot read init: zeros (historical) or mem (avoids NaN backward)",
+    )
     p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--log-every", type=int, default=200)
+    p.add_argument(
+        "--eval-samples", type=int, default=30, help="held-out fact recalls after training (0=skip)"
+    )
+    p.add_argument(
+        "--frozen-limit",
+        type=int,
+        default=15,
+        help="frozen knowledge items after training (0=skip)",
+    )
     p.add_argument(
         "--init-adapter",
         default=str(
@@ -196,7 +295,14 @@ def main() -> int:
     )
     for param in base.parameters():
         param.requires_grad = False
-    model = GatedQwenRMT(base, args.memory, slots=args.slots)
+    model = GatedQwenRMT(
+        base,
+        args.memory,
+        slots=args.slots,
+        key_mode=args.key_mode,
+        read_address=args.read_address,
+        empty_init=args.empty_init,
+    )
     if args.init_adapter and Path(args.init_adapter).is_file():
         payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
         loaded = model.load_state_dict(payload["state_dict"], strict=False)
@@ -232,7 +338,7 @@ def main() -> int:
         (total / args.batch).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
-        if step % 200 == 0:
+        if args.log_every and step % args.log_every == 0:
             print(f"step {step} loss={(total / args.batch).item():.4f}", flush=True)
         if args.save_every and step and step % args.save_every == 0:
             save = Path(args.save_dir)
@@ -289,8 +395,8 @@ def main() -> int:
         model.train()
         return non_empty, correct, len(items)
 
-    facts = fact_recall(30)
-    ne, corr, n = frozen("knowledge", 15)
+    facts = fact_recall(args.eval_samples) if args.eval_samples else 0
+    ne, corr, n = frozen("knowledge", args.frozen_limit) if args.frozen_limit else (0, 0, 0)
     gate_pass = facts >= 24 and ne > 0 and corr > 0
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),

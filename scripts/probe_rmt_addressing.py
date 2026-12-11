@@ -73,6 +73,11 @@ def main() -> int:
     p.add_argument(
         "--out", default=str(REPO / "data" / "intelligence_reports" / "rmt_addressing.json")
     )
+    p.add_argument(
+        "--dump-features",
+        default=None,
+        help="optional path: save the raw per-session keys (torch file) for later read-only analyses",
+    )
     args = p.parse_args()
 
     began = time.time()
@@ -144,6 +149,25 @@ def main() -> int:
         )
         if len(shown) < 2:
             shown.append({"teach": teach1, "retell": teach2, "ask": ask})
+
+    if args.dump_features:
+        # Raw (already unit-normalised) keys, one row per session. Saved BEFORE
+        # centering so later analyses can recompute the exact same LOO μ.
+        dump = {
+            "adapter": args.adapter,
+            "seed": args.seed,
+            "samples": args.samples,
+            "facts": args.facts,
+            "keys": {
+                f"{slot}_{name}": torch.stack([s[slot][name] for s in per_sample])
+                for slot in ("w1", "w2", "q")
+                for name in KEYS
+            },
+        }
+        target = Path(args.dump_features)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(dump, target)
+        print(f"features dumped: {target}")
 
     # Stage 1b: remove the shared direction. μ is the mean of the OTHER samples'
     # write keys (leave-one-sample-out), so the measured sample never sets μ.

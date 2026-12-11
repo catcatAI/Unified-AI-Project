@@ -115,3 +115,50 @@ def test_slots_one_matches_legacy_overwrite():
 def test_rejects_invalid_slot_count():
     with pytest.raises(ValueError):
         GatedQwenRMT(_TinyBase(), memory=4, slots=0)
+
+
+def test_rejects_invalid_key_mode():
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, key_mode="nope")
+
+
+def test_empty_slot_init_is_selectable():
+    """zeros = historical; mem = non-zero empty slots (avoids NaN backward)."""
+    with torch.no_grad():
+        _, zero_state = GatedQwenRMT(_TinyBase(), memory=4, slots=4)(_ids(), None)
+        _, mem_state = GatedQwenRMT(_TinyBase(), memory=4, slots=4, empty_init="mem")(_ids(), None)
+
+    def occupied(state) -> int:
+        return int((state[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).sum())
+
+    assert occupied(zero_state) == 1  # only the slot just written
+    assert occupied(mem_state) == 4  # 3 empty slots keep the memory prior
+
+
+def test_rejects_invalid_empty_init():
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, empty_init="nope")
+
+
+def test_read_address_keeps_state_shape():
+    """Read-time slot weighting is shape-preserving and opt-in."""
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, read_address=True)
+    with torch.no_grad():
+        _, state = model(_ids(), None)
+    assert state.shape == (1, 16, 8)
+    assert hasattr(model, "read_query_proj")
+
+
+def test_read_only_turn_leaves_state_and_metadata_untouched():
+    """write=False: the question may not consume/evict a slot (or its LRU/key)."""
+    model = _model(4)
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s0 = model(_ids(), None)
+    keys_before = model.slot_keys.clone()
+    lru_before = model.slot_lru.clone()
+    with torch.no_grad():
+        _, s1 = model(_ids(), s0, write=False)
+    assert torch.equal(s1, s0)
+    assert torch.equal(model.slot_keys, keys_before)
+    assert torch.equal(model.slot_lru, lru_before)

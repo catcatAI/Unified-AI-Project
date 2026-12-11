@@ -44,6 +44,28 @@ def main() -> int:
     )
     p.add_argument("--base", default=str(REPO / "data" / "models" / "qwen3-0.6b"))
     p.add_argument("--samples", type=int, default=30)
+    p.add_argument(
+        "--no-write-on-ask",
+        action="store_true",
+        help="read-only question turns: do not write/evict a slot while asking (default: historical write)",
+    )
+    p.add_argument(
+        "--key-mode",
+        choices=("proj", "content"),
+        default="proj",
+        help="slot address key: proj (historical) or content (the written fact itself)",
+    )
+    p.add_argument(
+        "--read-address",
+        action="store_true",
+        help="weight slots by query-key attention at read time",
+    )
+    p.add_argument(
+        "--empty-init",
+        choices=("zeros", "mem"),
+        default="zeros",
+        help="empty-slot read init: zeros (historical) or mem (avoids NaN backward)",
+    )
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
         "--out",
@@ -59,7 +81,14 @@ def main() -> int:
         LoraConfig(r=8, lora_alpha=16, target_modules=("q_proj", "v_proj"), task_type="CAUSAL_LM"),
     )
     payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
-    rmt = GatedQwenRMT(peft, int(payload.get("memory", 32)), slots=int(payload.get("slots", 1)))
+    rmt = GatedQwenRMT(
+        peft,
+        int(payload.get("memory", 32)),
+        slots=int(payload.get("slots", 1)),
+        key_mode=args.key_mode,
+        read_address=args.read_address,
+        empty_init=args.empty_init,
+    )
     rmt.load_state_dict(payload["state_dict"], strict=False)
     rmt = rmt.to(torch.device(args.device))
     rmt.eval()
@@ -83,7 +112,9 @@ def main() -> int:
         g = list(ids)
         with torch.no_grad():
             for _ in range(40):
-                logits, _ = rmt(torch.tensor([g], device=rmt.device), state)
+                logits, _ = rmt(
+                    torch.tensor([g], device=rmt.device), state, write=not args.no_write_on_ask
+                )
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
                 if nxt == eos:
@@ -124,6 +155,14 @@ def main() -> int:
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "samples": args.samples,
+        # Which switches produced this report. Without this a reader cannot
+        # tell the historical arm from a read-only/content-key rerun.
+        "config": {
+            "key_mode": args.key_mode,
+            "read_address": args.read_address,
+            "empty_init": args.empty_init,
+            "no_write_on_ask": args.no_write_on_ask,
+        },
         "arms": {
             k: {
                 "hit": f"{v['hit']}/{args.samples}",
