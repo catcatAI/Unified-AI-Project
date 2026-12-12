@@ -64,10 +64,6 @@
 所有歷史計畫 (PHASE_REVIEW1-6, COMPREHENSIVE_AUDIT_V1-V3,
 MASTER_CONSOLIDATED_PLAN 等) 位於 `06-project-management/plans/` 目錄下。
 
-### Research
-
-- **[AI_COMPLETION_CAPABILITY_RESEARCH_2026-12-12.md](06-project-management/AI_COMPLETION_CAPABILITY_RESEARCH_2026-12-12.md)** — AI 完成能力、未知必要條件發現、盲測與獨立裁判方法；目前為探索性研究，實證驗證待執行。
-
 ### Architecture & Design
 
 - `03-technical-architecture/communication/hsp-specification/` — HSP protocol
@@ -99,7 +95,7 @@ MASTER_CONSOLIDATED_PLAN 等) 位於 `06-project-management/plans/` 目錄下。
 
 ---
 
-_Last Updated: 2026-12-12_ | [README.md](../README.md) |
+_Last Updated: 2026-06-28_ | [README.md](../README.md) |
 [Improvement Roadmap](06-project-management/IMPROVEMENT_ROADMAP.md) |
 [Master Task Map](06-project-management/MASTER_TASK_MAP.md) |
 [Framework Overview](FRAMEWORK_OVERVIEW.md) |
