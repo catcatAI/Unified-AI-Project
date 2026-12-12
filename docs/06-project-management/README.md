@@ -30,6 +30,12 @@ All plans live in `docs/06-project-management/plans/`:
 | `COMPREHENSIVE_AUDIT_REPORT.md`        | Full codebase audit (V1-V3)                                                         |
 | `PLAN_REVIEW.md`                       | Cross-plan review                                                                   |
 
+## Research Records
+
+| Document | Focus | Status |
+| --- | --- | --- |
+| [AI_COMPLETION_CAPABILITY_RESEARCH_2026-12-12.md](AI_COMPLETION_CAPABILITY_RESEARCH_2026-12-12.md) | AI completion capability, unknown necessary-condition discovery, blind-test design | Exploratory / method design; empirical validation pending |
+
 ## Development Roadmap (H1-H9)
 
 The project uses **H-level milestones** (not phases). Current status per
