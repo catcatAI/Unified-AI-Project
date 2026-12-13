@@ -149,6 +149,221 @@ def test_read_address_keeps_state_shape():
     assert hasattr(model, "read_query_proj")
 
 
+def test_two_tier_dedup_against_hot_version():
+    """A retrieved version must not come back if its correction is still hot."""
+    model = GatedQwenRMT(
+        _TinyBase(),
+        memory=4,
+        slots=4,
+        slot_rule="round_robin",
+        two_tier=True,
+        hot_slots=1,
+        two_tier_dedup_hot=True,
+    )
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)  # v1 hot
+        _, s2 = model(_ids(), s1)  # v1 evicted, v2 hot
+    assert len(model.external) == 1
+    with torch.no_grad():
+        model(_ids(), s2)  # read: v1 looks like the hot v2 -> skipped
+    assert model.last_retrieved == 0
+
+
+def test_fifo_uses_the_in_state_label_area():
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="fifo", label_dims=1)
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        before = s1.clone()
+        _, s2 = model(_ids(), s1)
+    assert torch.equal(s1, before)  # the input state is never mutated in place
+    labels = s2[0, :, -1].view(4, 4).mean(-1)
+    assert labels[1] > labels[0] > 0  # slot 1 was written after slot 0
+
+
+def test_two_tier_evicts_and_retrieves():
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", two_tier=True, hot_slots=2
+    )
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)  # hot slot 0
+        _, s2 = model(_ids(), s1)  # hot slot 1
+        _, s3 = model(_ids(), s2)  # overwrite slot 0 -> one eviction
+    assert len(model.external) == 1
+    with torch.no_grad():
+        model(_ids(), s3)  # the read retrieves the evicted memory
+    assert model.last_retrieved == 1
+
+
+def test_two_tier_dedup_keeps_the_newest_version():
+    model = GatedQwenRMT(
+        _TinyBase(),
+        memory=4,
+        slots=4,
+        slot_rule="round_robin",
+        two_tier=True,
+        hot_slots=2,
+        two_tier_dedup=True,
+    )
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s = model(_ids(), None)
+        for _ in range(3):  # 4 writes -> 2 evictions, identical token ids
+            _, s = model(_ids(), s)
+    assert len(model.external) == 2
+    with torch.no_grad():
+        model(_ids(), s)  # read retrieves; the write afterwards is irrelevant
+    assert model.last_retrieved == 1  # both look like the same fact -> newest only
+
+
+def test_slot_dropout_only_applies_in_training():
+    torch.manual_seed(0)
+    plain = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin")
+    torch.manual_seed(0)
+    dropped = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", slot_dropout=0.5
+    )
+    plain.eval()
+    dropped.eval()
+    with torch.no_grad():
+        _, a = plain(_ids(), None)
+        _, b = dropped(_ids(), None)
+    assert torch.equal(a, b)
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_dropout=1.0)
+
+
+def test_version_top1_reads_only_the_newest_slot():
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin", version_top1=True)
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        _, s2 = model(_ids(), s1)
+        model(_ids(), s2)
+    assert model.last_read_mask.tolist() == [0.0, 1.0, 0.0, 0.0]
+
+
+def test_version_read_starts_as_a_noop():
+    """Zero read-query and zero version vectors = the plain round-robin read."""
+    torch.manual_seed(0)
+    plain = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin")
+    torch.manual_seed(0)
+    versioned = GatedQwenRMT(
+        _TinyBase(),
+        memory=4,
+        slots=4,
+        slot_rule="round_robin",
+        read_address=True,
+        version_read=True,
+    )
+    with torch.no_grad():
+        _, a = plain(_ids(), None)
+        _, b = versioned(_ids(), None)
+    assert torch.equal(a, b)
+
+
+def test_recency_order_reads_newest_first_without_touching_state():
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", recency_order=True
+    )
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        _, s2 = model(_ids(), s1)
+        _, s3 = model(_ids(), s2)
+    # After two writes slot_lru = [1, 0, 2, 2] -> slot 1 is the newest.
+    assert model.last_read_order.tolist() == [1, 0, 2, 3]
+    occupied = (s3[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).tolist()
+    assert occupied == [True, True, True, False]  # writes keep the real order
+
+
+def test_new_session_resets_the_address_book():
+    """state=None must start from empty slot keys, not the previous session's."""
+    model = _model(4)
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        model(_ids(), None)  # session 1: writes slot 0
+        _, s2 = model(_ids(), None)  # session 2: must reuse slot 0
+    occupied = (s2[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).tolist()
+    assert occupied == [True, False, False, False]
+
+
+def test_round_robin_writes_consecutive_slots():
+    """The pre-2026-12-01 rule: one new slot per write, in order."""
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin")
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        _, s2 = model(_ids(), s1)
+    occ1 = (s1[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).tolist()
+    occ2 = (s2[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).tolist()
+    assert occ1 == [True, False, False, False]
+    assert occ2 == [True, True, False, False]
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="nope")
+
+
+def test_round_robin_hit_overwrites_instead_of_advancing():
+    """A matching write replaces its slot; it does not consume the next one."""
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin_hit", key_mode="content"
+    )
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        _, s2 = model(_ids(), s1)
+
+    def occupied(state) -> list:
+        return (state[0].view(4, 4, -1).abs().sum(-1).sum(-1) > 0).tolist()
+
+    assert occupied(s1) == [True, False, False, False]
+    assert occupied(s2) == [True, False, False, False]  # hit-overwrite, no advance
+
+
+def test_recency_read_starts_as_a_noop():
+    """Zero-initialised age vectors must not change the baseline at step 0."""
+    torch.manual_seed(0)
+    plain = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin")
+    torch.manual_seed(0)
+    recency = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", recency_read=True
+    )
+    with torch.no_grad():
+        _, a = plain(_ids(), None)
+        _, b = recency(_ids(), None)
+    assert torch.equal(a, b)
+
+
+def test_aux_recon_reports_a_finite_loss():
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, read_address=True, aux_recon=True)
+    with torch.no_grad():
+        model(_ids(), None)
+    assert model.last_aux_loss is not None
+    assert torch.isfinite(model.last_aux_loss)
+    assert GatedQwenRMT(_TinyBase(), memory=4, slots=4).last_aux_loss is None
+
+
+def test_aux_recon_target_is_selectable():
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, read_address=True, aux_recon=True, aux_target="write"
+    )
+    with torch.no_grad():
+        model(_ids(), None)
+    assert model.last_aux_loss is not None
+    assert torch.isfinite(model.last_aux_loss)
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, aux_target="nope")
+
+
+def test_hard_read_keeps_state_shape():
+    """One-hot slot selection is shape-preserving."""
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, read_address=True, hard_read=True)
+    with torch.no_grad():
+        _, state = model(_ids(), None)
+    assert state.shape == (1, 16, 8)
+
+
 def test_read_only_turn_leaves_state_and_metadata_untouched():
     """write=False: the question may not consume/evict a slot (or its LRU/key)."""
     model = _model(4)

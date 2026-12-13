@@ -52,6 +52,20 @@ class GatedQwenRMT(QwenRMT):
         key_mode: str = "proj",
         read_address: bool = False,
         empty_init: str = "zeros",
+        hard_read: bool = False,
+        aux_recon: bool = False,
+        aux_target: str = "bank",
+        slot_rule: str = "content",
+        recency_read: bool = False,
+        recency_order: bool = False,
+        version_read: bool = False,
+        version_top1: bool = False,
+        slot_dropout: float = 0.0,
+        two_tier: bool = False,
+        hot_slots: int = 2,
+        two_tier_dedup: bool = False,
+        two_tier_dedup_hot: bool = False,
+        label_dims: int = 0,
     ):
         super().__init__(base, memory)
         if int(slots) < 1:
@@ -69,6 +83,89 @@ class GatedQwenRMT(QwenRMT):
         # -> finite; the 500-step training went NaN by step 200).
         self.empty_init = empty_init
         self.read_address = bool(read_address)
+        # hard_read: one-hot the learned slot weights (only the top-1 slot is
+        # read). Diagnostic for "wrong value" vs "contamination from other slots".
+        self.hard_read = bool(hard_read)
+        # aux_recon: train the state to reconstruct the write block it was
+        # written from. The LM loss alone does not force the value to stay
+        # decodable; this is the auxiliary pressure. Off at inference.
+        if aux_target not in ("bank", "write"):
+            raise ValueError(f"aux_target must be bank|write, got {aux_target!r}")
+        if slot_rule not in ("content", "round_robin", "round_robin_hit", "fifo"):
+            raise ValueError(
+                "slot_rule must be content|round_robin|round_robin_hit|fifo, " f"got {slot_rule!r}"
+            )
+        # round_robin = the pre-2026-12-01 write rule (one slot per write, in
+        # order, never decaying). Re-added so the historical adapter can be
+        # re-measured under today's code instead of compared across versions.
+        self.slot_rule = slot_rule
+        # recency_read: add a learned per-age vector to each slot's read, so the
+        # model can prefer the newer value after a correction without the
+        # hit-overwrite collapse (RMT_CORR_HIT_PREREG_2026-12-12 measured that).
+        # Zero init = baseline at step 0, and the gradient still flows.
+        # recency_order: present the READ slots newest-first (the write and the
+        # saved state keep their original order). Tests whether CORR's
+        # old-value win is just a first-slot positional bias.
+        self.recency_order = bool(recency_order)
+        self.last_read_order = None
+        # version_top1: read ONLY the newest slot (the "hot" memory), the
+        # inference-side model of externalising older memories to a store.
+        # If the newest value alone is decodable, a two-tier design can work.
+        self.version_top1 = bool(version_top1)
+        self.last_read_mask = None
+        # slot_dropout: during TRAINING, randomly hide read slots (keeping the
+        # total scale). Without it, reading a subset is out of distribution and
+        # version_top1 fails for the wrong reason. 0 = off (historical).
+        if not (0.0 <= slot_dropout < 1.0):
+            raise ValueError(f"slot_dropout must be in [0, 1), got {slot_dropout!r}")
+        self.slot_dropout = float(slot_dropout)
+        # two_tier: the first hot_slots slots are the working set; when one is
+        # overwritten its content moves to an external list (with the write
+        # token ids and a timestamp). At read time the remaining slots are
+        # filled from that list by lexical overlap with the question. This is
+        # the surviving form of "old memories outside, hot inside": old
+        # memories come BACK into the read instead of competing silently.
+        self.two_tier = bool(two_tier)
+        self.hot_slots = int(hot_slots) if self.two_tier else int(slots)
+        if self.two_tier and not (1 <= self.hot_slots <= int(slots)):
+            raise ValueError(f"hot_slots must be in [1, slots], got {hot_slots!r}")
+        self.external: list = []
+        self.last_retrieved = 0
+        self._hot_ids: list = [set() for _ in range(self.hot_slots)]
+        # two_tier_dedup: version-aware retrieval -- among entries that look
+        # like the same fact (Jaccard >= 0.8), keep only the newest.
+        self.two_tier_dedup = bool(two_tier_dedup)
+        # Separate flag (not folded into the above) so the 2026-12-13 recorded
+        # run keeps its exact behaviour: this one also skips a retrieved entry
+        # that looks like a version still HOT in the working set.
+        self.two_tier_dedup_hot = bool(two_tier_dedup_hot)
+        # label_dims: the last dims of every memory vector are a LABEL AREA
+        # inside the container itself (no external buffer): dim -1 holds the
+        # write time t/(t+1), so FIFO eviction and recency are properties of
+        # the state, not of a module-level LRU list. 0 = off (historical).
+        self.label_dims = int(label_dims)
+        if not (0 <= self.label_dims <= min(4, base.config.hidden_size - 1)):
+            raise ValueError(f"label_dims out of range: {label_dims!r}")
+        # version_read: the per-slot age is part of the ADDRESS KEY only (it
+        # shifts the read weights), never of the memory content. Zero init:
+        # at step 0 the weights are uniform and the read equals the
+        # reproducible round-robin baseline bit for bit.
+        self.version_read = bool(version_read)
+        if self.version_read:
+            self.version_embed = nn.Embedding(int(slots), base.config.hidden_size)
+            nn.init.zeros_(self.version_embed.weight)
+        self.recency_read = bool(recency_read)
+        if self.recency_read:
+            self.age_embed = nn.Embedding(int(slots), base.config.hidden_size)
+            nn.init.zeros_(self.age_embed.weight)
+        self.aux_recon = bool(aux_recon)
+        # bank  = reconstruct from the mean of ALL slots (dilutes multi-fact)
+        # write = reconstruct from the block just written (differentiable, so
+        #         it trains mem_write directly and leaves other slots alone)
+        self.aux_target = aux_target
+        if self.aux_recon:
+            self.aux_head = nn.Linear(base.config.hidden_size, base.config.hidden_size)
+        self.last_aux_loss = None
         if self.read_address:
             self.read_query_proj = nn.Linear(
                 base.config.hidden_size, base.config.hidden_size, bias=False
@@ -128,6 +225,18 @@ class GatedQwenRMT(QwenRMT):
         d = emb.shape[-1]
         read_len = self.slots * m
         if state is None:
+            # A new session starts with a fresh address book. Without this the
+            # slot keys / LRU of the PREVIOUS session decide where the first
+            # write goes (measured: the empty-slot check silently fails after
+            # the first sample). _write_count is deliberately NOT reset:
+            # the round-robin baseline was measured with it monotonic.
+            if self.slots > 1:
+                self.slot_keys.zero_()
+                self.slot_lru.zero_()
+            if self.two_tier:
+                self.external = []
+                self._slot_used = [False] * self.slots
+                self._hot_ids = [set() for _ in range(self.hot_slots)]
             # Empty slots start as zeros, NOT self.mem.  Initialising every slot
             # to the same self.mem makes content addressing useless: all slots
             # have identical keys, so every write collides into slot 0 and older
@@ -142,10 +251,72 @@ class GatedQwenRMT(QwenRMT):
                 )
             else:
                 bank = torch.zeros(b, self.slots, m, d, device=emb.device, dtype=emb.dtype)
+            if self.label_dims:
+                # A fresh session starts with an empty label area.
+                bank[..., -self.label_dims :] = 0
         else:
             bank = state.reshape(b, self.slots, m, -1)
+        # read_bank is what the model READS; bank stays untouched for the write
+        # and for the returned state. (Adding the age vector to bank itself, as
+        # the first version did, also wrote it into the saved state.)
+        read_bank = bank
+        if self.two_tier and self.external and self.slots > self.hot_slots:
+            # Bring old memories BACK into the read (retrieval slots), by
+            # lexical overlap with the question; ties go to the newer one.
+            read_bank = read_bank.clone()
+            free = self.slots - self.hot_slots
+            for i in range(b):
+                q_ids = set(int(t) for t in ids[i].tolist())
+                scored = sorted(
+                    ((len(q_ids & e["ids"]), e["t"], e) for e in self.external),
+                    key=lambda x: (x[0], x[1]),
+                    reverse=True,
+                )
+                chosen = []
+                hot_sets = [h for h in self._hot_ids if h]
+                for _overlap, _t, e in scored:
+                    if len(chosen) >= free:
+                        break
+                    if self.two_tier_dedup and any(
+                        len(e["ids"] & c["ids"]) / max(1, len(e["ids"] | c["ids"])) >= 0.8
+                        for c in chosen
+                    ):
+                        continue  # superseded by a newer entry already chosen
+                    if self.two_tier_dedup_hot and any(
+                        len(e["ids"] & h) / max(1, len(e["ids"] | h)) >= 0.8 for h in hot_sets
+                    ):
+                        continue  # superseded by a version that is still hot
+                    chosen.append(e)
+                for j, e in enumerate(chosen):
+                    read_bank[i, self.hot_slots + j] = e["mem"].to(
+                        read_bank.device, read_bank.dtype
+                    )
+                self.last_retrieved = len(chosen)
+        if self.training and self.slot_dropout > 0:
+            keep = (torch.rand(b, self.slots, device=emb.device) >= self.slot_dropout).to(
+                read_bank.dtype
+            )
+            keep[:, 0] = 1.0  # never hide everything
+            keep = keep / keep.mean(dim=1, keepdim=True)  # keep the total scale
+            read_bank = read_bank * keep[:, :, None, None]
+        if self.version_top1:
+            newest = int(self.slot_lru.argmin())  # 0 = newest
+            mask = bank.new_zeros(b, self.slots)
+            mask[:, newest] = 1.0
+            self.last_read_mask = mask[0].detach().clone()
+            read_bank = read_bank * (mask * self.slots)[:, :, None, None]
+        if self.recency_read:
+            ages = self.slot_lru.argsort().argsort()  # rank: 0 = newest
+            read_bank = read_bank + self.age_embed(ages).unsqueeze(0).unsqueeze(2)
+        if self.recency_order:
+            order = self.slot_lru.argsort()  # 0 = newest
+            self.last_read_order = order.detach().clone()
+            read_bank = read_bank[:, order]
         if self.read_address:
-            slot_repr = bank.mean(dim=2)  # [b, slots, d] -- the content itself
+            slot_repr = read_bank.mean(dim=2)  # [b, slots, d] -- the content itself
+            if self.version_read:
+                ages = self.slot_lru.argsort().argsort()  # 0 = newest
+                slot_repr = slot_repr + self.version_embed(ages)
             q_key = self.read_query_proj(emb.mean(dim=1))  # [b, d]
 
             # eps INSIDE the sqrt, not F.normalize: at the first turn both q_key
@@ -158,11 +329,20 @@ class GatedQwenRMT(QwenRMT):
             q_norm = _unit(q_key).unsqueeze(1)
             s_norm = _unit(slot_repr).transpose(1, 2)
             weights = torch.softmax((q_norm @ s_norm).squeeze(1) / 0.1, dim=-1)  # [b, slots]
+            # Diagnostics only (no effect on the computation): a probe can read
+            # which slot the query actually selected.
+            self.last_read_weights = weights.detach()
             # * slots keeps the uniform-weight read at the historical scale
             # (plain concatenation); only the RELATIVE weights are new.
-            read_mem = (bank * (weights * self.slots)[:, :, None, None]).reshape(b, read_len, -1)
+            eff = weights * self.slots
+            if self.hard_read:
+                onehot = torch.nn.functional.one_hot(weights.argmax(dim=-1), self.slots).to(
+                    weights.dtype
+                )
+                eff = onehot * self.slots
+            read_mem = (read_bank * eff[:, :, None, None]).reshape(b, read_len, -1)
         else:
-            read_mem = bank.reshape(b, read_len, -1)
+            read_mem = read_bank.reshape(b, read_len, -1)
         write_mem = self.mem.unsqueeze(0).expand(b, -1, -1)
         if gate_on:
             g = torch.sigmoid(self.mem_gate(emb[:, 0, :])).unsqueeze(-1)  # [b,1,1]
@@ -182,6 +362,7 @@ class GatedQwenRMT(QwenRMT):
             # compute a key for this write, find the matching slot (cos >= tau),
             # else first empty slot, else LRU slot. Overwrite that slot in place.
             write_block = hs[:, read_len + n :, :]  # [b, m, d]
+            self.last_write_mean = write_block.mean(dim=1).detach()
             write_key = (
                 written.mean(dim=1)
                 if self.key_mode == "content"
@@ -190,29 +371,101 @@ class GatedQwenRMT(QwenRMT):
 
             bank = bank.clone()  # [b, slots, m, d]
             with torch.no_grad():
-                wk = torch.nn.functional.normalize(write_key, dim=-1)  # [b, d]
-                sk = torch.nn.functional.normalize(self.slot_keys, dim=-1)  # [slots, d]
-                cos = torch.matmul(wk, sk.t())  # [b, slots]
-                slot_norms = self.slot_keys.norm(dim=-1)  # [slots]
+                if self.slot_rule == "fifo":
+                    # Temporal slots: the oldest slot (by the timestamp in the
+                    # label area) is the one that falls out. No LRU buffer, no
+                    # external store, no similarity threshold -- one mechanism
+                    # replaces several.
+                    bank = bank.clone()
+                    ts = (
+                        bank[:, :, -1].mean(-1) if self.label_dims else self.slot_lru.to(bank.dtype)
+                    )
+                    for i in range(b):
+                        index = int(ts[i].argmin())
+                        bank[i, index] = written[i]
+                        if self.label_dims:
+                            t = float(self._write_count + 1)
+                            bank[i, index, :, -1] = t / (t + 1.0)
+                        self._write_count += 1
+                        self.slot_lru[:] += 1
+                        self.slot_lru[index] = 0
+                        self.last_written_slot = index
+                    new_state = bank.reshape(b, read_len, -1)
+                elif self.slot_rule == "round_robin":
+                    # The pre-2026-12-01 rule, restored for reproduction: one
+                    # slot per write, in order, no decay, no addressing.
+                    # last_write_mean is a diagnostic for key-geometry probes.
+                    self.last_write_mean = hs[:, read_len + n :, :].mean(dim=1).detach()
+                    for i in range(b):
+                        span = self.hot_slots if self.two_tier else self.slots
+                        index = self._write_count % span
+                        if self.two_tier and self._slot_used[index]:
+                            # Evict to the external store: content, its token
+                            # ids (the retrieval key) and a timestamp.
+                            self.external.append(
+                                {
+                                    "ids": set(int(t) for t in ids[i].tolist()),
+                                    "mem": bank[i, index].clone(),
+                                    "t": self._write_count,
+                                }
+                            )
+                        self._write_count += 1
+                        bank[i, index] = written[i]
+                        if self.two_tier:
+                            self._slot_used[index] = True
+                            self._hot_ids[index] = set(int(t) for t in ids[i].tolist())
+                        self.slot_lru[:] += 1
+                        self.slot_lru[index] = 0
+                        self.last_written_slot = index
+                else:
+                    wk = torch.nn.functional.normalize(write_key, dim=-1)  # [b, d]
+                    sk = torch.nn.functional.normalize(self.slot_keys, dim=-1)  # [slots, d]
+                    cos = torch.matmul(wk, sk.t())  # [b, slots]
+                    slot_norms = self.slot_keys.norm(dim=-1)  # [slots]
 
-                for i in range(b):
-                    c = cos[i]
-                    best_idx = int(c.argmax())
-                    best_cos = float(c[best_idx])
+                    for i in range(b):
+                        c = cos[i]
+                        best_idx = int(c.argmax())
+                        best_cos = float(c[best_idx])
+                        hit = best_cos >= self.content_addr_tau
 
-                    if best_cos >= self.content_addr_tau:
-                        index = best_idx  # hit: overwrite matching slot
-                    elif (slot_norms == 0).any():
-                        index = int((slot_norms == 0).nonzero()[0])  # empty slot
-                    else:
-                        index = int(self.slot_lru.argmin())  # full: LRU evict
+                        if self.slot_rule == "round_robin_hit":
+                            # Round-robin baseline PLUS hit-overwrite: a
+                            # correction that matches an existing slot replaces
+                            # it instead of writing a second copy.
+                            if hit:
+                                index = best_idx
+                            else:
+                                index = self._write_count % self.slots
+                                self._write_count += 1
+                        elif hit:
+                            index = best_idx  # hit: overwrite matching slot
+                        elif (slot_norms == 0).any():
+                            index = int((slot_norms == 0).nonzero()[0])  # empty slot
+                        else:
+                            index = int(self.slot_lru.argmin())  # full: LRU evict
 
-                    bank[i, index] = written[i]
-                    self.slot_keys[index] = write_key[i].detach()
-                    self.slot_lru[:] += 1
-                    self.slot_lru[index] = 0
+                        bank[i, index] = written[i]
+                        self.slot_keys[index] = write_key[i].detach()
+                        self.slot_lru[:] += 1
+                        self.slot_lru[index] = 0
+                        # Diagnostics only: which slot this write landed in.
+                        self.last_written_slot = index
 
             new_state = bank.reshape(b, read_len, -1)
+        if self.aux_recon:
+            # A state that cannot reconstruct the block it was written from
+            # has lost the value. Target is detached: this shapes the state,
+            # it does not change the language path.
+            source = (
+                written
+                if self.aux_target == "write"
+                else new_state.view(b, self.slots, m, d).mean(dim=1)
+            )
+            recon = self.aux_head(source)
+            self.last_aux_loss = torch.nn.functional.mse_loss(
+                recon, hs[:, read_len + n :, :].detach()
+            )
         logits = self.base.lm_head(hs[:, read_len : read_len + n, :])
         if return_hs:
             return logits, new_state, hs
@@ -247,8 +500,41 @@ def main() -> int:
         default="zeros",
         help="empty-slot read init: zeros (historical) or mem (avoids NaN backward)",
     )
+    p.add_argument(
+        "--aux-recon",
+        action="store_true",
+        help="add a state->write-block reconstruction loss (shapes the memory value)",
+    )
+    p.add_argument("--aux-weight", type=float, default=0.1)
+    p.add_argument(
+        "--aux-target",
+        choices=("bank", "write"),
+        default="bank",
+        help="reconstruct from all slots averaged (bank) or from the written block (write)",
+    )
     p.add_argument("--save-every", type=int, default=500)
     p.add_argument("--log-every", type=int, default=200)
+    p.add_argument(
+        "--slot-dropout",
+        type=float,
+        default=0.0,
+        help="training-only read-slot dropout (0 = off); makes partial reads in-distribution",
+    )
+    p.add_argument(
+        "--slot-rule",
+        choices=("content", "round_robin", "round_robin_hit"),
+        default="content",
+    )
+    p.add_argument(
+        "--recency-read",
+        action="store_true",
+        help="add a learned per-age vector to each slot's read (fixes CORR without hit-overwrite)",
+    )
+    p.add_argument(
+        "--version-read",
+        action="store_true",
+        help="use the learned per-age vector in the read ADDRESS KEY only (needs --read-address)",
+    )
     p.add_argument(
         "--eval-samples", type=int, default=30, help="held-out fact recalls after training (0=skip)"
     )
@@ -302,6 +588,12 @@ def main() -> int:
         key_mode=args.key_mode,
         read_address=args.read_address,
         empty_init=args.empty_init,
+        aux_recon=args.aux_recon,
+        aux_target=args.aux_target,
+        slot_rule=args.slot_rule,
+        recency_read=args.recency_read,
+        version_read=args.version_read,
+        slot_dropout=args.slot_dropout,
     )
     if args.init_adapter and Path(args.init_adapter).is_file():
         payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
@@ -335,6 +627,8 @@ def main() -> int:
                     logits[0, begin : begin + n].reshape(-1, logits.shape[-1]),
                     y[0, len(ids) : len(ids) + n].reshape(-1),
                 )
+                if args.aux_recon and model.last_aux_loss is not None:
+                    total = total + args.aux_weight * model.last_aux_loss
         (total / args.batch).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()

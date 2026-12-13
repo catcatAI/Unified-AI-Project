@@ -66,6 +66,67 @@ def main() -> int:
         default="zeros",
         help="empty-slot read init: zeros (historical) or mem (avoids NaN backward)",
     )
+    p.add_argument(
+        "--hard-read",
+        action="store_true",
+        help="one-hot the learned slot weights (read only the top-1 slot)",
+    )
+    p.add_argument(
+        "--recency-read",
+        action="store_true",
+        help="add a learned per-age vector to each slot's read",
+    )
+    p.add_argument(
+        "--recency-order",
+        action="store_true",
+        help="present the read slots newest-first (write order unchanged)",
+    )
+    p.add_argument(
+        "--version-read",
+        action="store_true",
+        help="use the learned per-age vector in the read address key (needs --read-address)",
+    )
+    p.add_argument(
+        "--version-top1",
+        action="store_true",
+        help="read only the newest slot (models externalising older memories)",
+    )
+    p.add_argument(
+        "--two-tier",
+        action="store_true",
+        help="hot slots + retrieval slots filled from an external store of evicted memories",
+    )
+    p.add_argument("--hot-slots", type=int, default=2)
+    p.add_argument(
+        "--two-tier-dedup",
+        action="store_true",
+        help="version-aware retrieval: keep only the newest of near-identical stored entries",
+    )
+    p.add_argument(
+        "--two-tier-dedup-hot",
+        action="store_true",
+        help="retrieval also skips entries superseded by a version still hot",
+    )
+    p.add_argument(
+        "--label-dims",
+        type=int,
+        default=0,
+        help="reserve the last N memory dims as an in-container label area (time in dim -1)",
+    )
+    p.add_argument(
+        "--dump-write-keys",
+        default=None,
+        help="optional path: save raw write-block means (CORR original/corrected + unrelated facts)",
+    )
+    p.add_argument(
+        "--slot-rule",
+        choices=("content", "round_robin", "round_robin_hit", "fifo"),
+        default="content",
+        help=(
+            "write rule: content addressing (current), round_robin (pre-2026-12-01), "
+            "or round_robin_hit (round-robin plus hit-overwrite)"
+        ),
+    )
     p.add_argument("--device", choices=("cpu", "xpu", "cuda"), default="cpu")
     p.add_argument(
         "--out",
@@ -88,6 +149,17 @@ def main() -> int:
         key_mode=args.key_mode,
         read_address=args.read_address,
         empty_init=args.empty_init,
+        hard_read=args.hard_read,
+        slot_rule=args.slot_rule,
+        recency_read=args.recency_read,
+        recency_order=args.recency_order,
+        version_read=args.version_read,
+        version_top1=args.version_top1,
+        two_tier=args.two_tier,
+        hot_slots=args.hot_slots,
+        two_tier_dedup=args.two_tier_dedup,
+        two_tier_dedup_hot=args.two_tier_dedup_hot,
+        label_dims=args.label_dims,
     )
     rmt.load_state_dict(payload["state_dict"], strict=False)
     rmt = rmt.to(torch.device(args.device))
@@ -105,52 +177,97 @@ def main() -> int:
         t = [start] + enc(u) + [eos] + enc(a) + [eos]
         with torch.no_grad():
             _, state = rmt(torch.tensor([t[:-1]], device=rmt.device), state)
-        return state
+        return state, int(getattr(rmt, "last_written_slot", 0))
 
-    def ask(state, q) -> str:
+    def ask(state, q):
+        """Return (answer text, read weights of the first question pass)."""
         ids = [start] + enc(q) + [eos]
         g = list(ids)
+        first = None
         with torch.no_grad():
             for _ in range(40):
                 logits, _ = rmt(
                     torch.tensor([g], device=rmt.device), state, write=not args.no_write_on_ask
                 )
+                if first is None:
+                    first = getattr(rmt, "last_read_weights", None)
                 nxt = int(logits[0, -1].argmax())
                 g.append(nxt)
                 if nxt == eos:
                     break
-        return tok.decode(g[len(ids) :], skip_special_tokens=True).strip()
+        return tok.decode(g[len(ids) :], skip_special_tokens=True).strip(), first
 
-    arms = {f"R{k}": {"hit": 0, "out_of_set": 0} for k in (1, 2, 4, 6)}
-    arms["CORR"] = {"hit": 0, "out_of_set": 0}
+    arms = {f"R{k}": {"hit": 0, "out_of_set": 0, "address_hit": 0} for k in (1, 2, 4, 6)}
+    # old/new/neither splits a CORR failure into "read the superseded value"
+    # (a recency problem) vs "read neither" (a decoding problem).
+    arms["CORR"] = {
+        "hit": 0,
+        "out_of_set": 0,
+        "address_hit": 0,
+        "old": 0,
+        "new": 0,
+        "neither": 0,
+    }
+    key_dump = []
     for _ in range(args.samples):
         who = entity(rng)
         attr = rng.choice(attrs)
         value = rng.choice(ATTRS[attr])
         q = f"{who}的{attr}是什麼？"
         teach = f"記住：{who}的{attr}是{value}。"
+        other_means = []
 
         for k in (1, 2, 4, 6):
-            state = write(None, teach, "記住囉！")
+            state, target_slot = write(None, teach, "記住囉！")
             for j in range(1, k):
-                state = write(
+                state, _ = write(
                     state,
                     f"記住：{entity(rng)}的{rng.choice(attrs)}是"
                     f"{rng.choice(ATTRS[rng.choice(attrs)])}。",
                     "記住囉！",
                 )
-            got = ask(state, q)
+                if k == 4:
+                    other_means.append(rmt.last_write_mean[0].clone())
+            got, weights = ask(state, q)
             arms[f"R{k}"]["hit"] += int(value in got)
             arms[f"R{k}"]["out_of_set"] += int(got.strip() not in ATTRS[attr])
+            arms[f"R{k}"]["address_hit"] += int(
+                weights is not None and int(weights.argmax()) == target_slot
+            )
 
         # correction arm: teach v1, then correct to v2, ask
         v1 = rng.choice(ATTRS[attr])
         v2 = rng.choice([x for x in ATTRS[attr] if x != v1])
-        state = write(None, f"記住：{who}的{attr}是{v1}。", "記住囉！")
-        state = write(state, f"更正：{who}的{attr}其實是{v2}。", "了解，已更正。")
-        got = ask(state, q)
+        state, _ = write(None, f"記住：{who}的{attr}是{v1}。", "記住囉！")
+        orig_mean = rmt.last_write_mean[0].clone()
+        state, target_slot = write(state, f"更正：{who}的{attr}其實是{v2}。", "了解，已更正。")
+        corr_mean = rmt.last_write_mean[0].clone()
+        if args.dump_write_keys:
+            key_dump.append(
+                {
+                    "corr_orig": orig_mean,
+                    "corr_new": corr_mean,
+                    "others": (
+                        torch.stack(other_means)
+                        if other_means
+                        else torch.empty(0, orig_mean.shape[-1])
+                    ),
+                }
+            )
+        got, weights = ask(state, q)
         arms["CORR"]["hit"] += int(v2 in got)
         arms["CORR"]["out_of_set"] += int(got.strip() not in ATTRS[attr])
+        arms["CORR"]["old"] += int(v1 in got and v2 not in got)
+        arms["CORR"]["new"] += int(v2 in got)
+        arms["CORR"]["neither"] += int(v1 not in got and v2 not in got)
+        arms["CORR"]["address_hit"] += int(
+            weights is not None and int(weights.argmax()) == target_slot
+        )
+
+    if args.dump_write_keys:
+        target = Path(args.dump_write_keys)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(key_dump, target)
 
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -162,11 +279,36 @@ def main() -> int:
             "read_address": args.read_address,
             "empty_init": args.empty_init,
             "no_write_on_ask": args.no_write_on_ask,
+            "hard_read": args.hard_read,
+            "slot_rule": args.slot_rule,
+            "recency_read": args.recency_read,
+            "recency_order": args.recency_order,
+            "version_read": args.version_read,
+            "version_top1": args.version_top1,
+            "two_tier": args.two_tier,
+            "hot_slots": args.hot_slots,
+            "two_tier_dedup": args.two_tier_dedup,
+            "two_tier_dedup_hot": args.two_tier_dedup_hot,
+            "label_dims": args.label_dims,
         },
         "arms": {
             k: {
                 "hit": f"{v['hit']}/{args.samples}",
                 "answer_outside_taught_set": f"{v['out_of_set']}/{args.samples}",
+                **(
+                    {"read_address_top1": f"{v['address_hit']}/{args.samples}"}
+                    if args.read_address
+                    else {}
+                ),
+                **(
+                    {
+                        "answer_has_old_value": f"{v['old']}/{args.samples}",
+                        "answer_has_new_value": f"{v['new']}/{args.samples}",
+                        "answer_has_neither": f"{v['neither']}/{args.samples}",
+                    }
+                    if k == "CORR"
+                    else {}
+                ),
             }
             for k, v in arms.items()
         },
