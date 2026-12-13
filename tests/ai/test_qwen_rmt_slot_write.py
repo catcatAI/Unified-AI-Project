@@ -26,7 +26,9 @@ torch = pytest.importorskip("torch")
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
+from train_qwen_rmt_gate import GatedQwenRMT, make_fact_key  # noqa: E402
+from probe_rmt_oracle_decode import answer_token_logprob, mask_state_to_slot  # noqa: E402
+from train_qwen_rmt_fact import fresh_fact  # noqa: E402
 
 
 class _TinyBase(torch.nn.Module):
@@ -149,6 +151,24 @@ def test_read_address_keeps_state_shape():
     assert hasattr(model, "read_query_proj")
 
 
+@pytest.mark.xfail(strict=True, reason="V1 known defect: slot metadata is shared across sessions")
+def test_interleaved_sessions_do_not_share_the_address_book():
+    """A second session must not reorder the first session's read."""
+    torch.manual_seed(0)
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, recency_order=True, slot_rule="round_robin"
+    )
+    model.mem_write = _IncrementWrite()
+    ids_a = _ids()
+    ids_b = torch.tensor([[2] * 3])
+    with torch.no_grad():
+        _, state_a = model(ids_a, None)  # session A
+        model(ids_b, None)  # session B starts -> resets the SHARED address book
+        model(ids_a, state_a)  # A resumes
+    # A's own newest slot is slot 0; B's write must not outrank it.
+    assert int(model.last_read_order[0]) == 0
+
+
 def test_two_tier_dedup_against_hot_version():
     """A retrieved version must not come back if its correction is still hot."""
     model = GatedQwenRMT(
@@ -168,6 +188,46 @@ def test_two_tier_dedup_against_hot_version():
     with torch.no_grad():
         model(_ids(), s2)  # read: v1 looks like the hot v2 -> skipped
     assert model.last_retrieved == 0
+
+
+def test_delta_write_is_finite_and_has_a_learned_beta():
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", write_rule="delta"
+    )
+    model.mem_write = _IncrementWrite()
+    with torch.no_grad():
+        _, s1 = model(_ids(), None)
+        _, s2 = model(_ids(), s1)
+    assert torch.isfinite(s2).all()
+    assert isinstance(model.beta_logit, torch.nn.Parameter)
+    with pytest.raises(ValueError):
+        GatedQwenRMT(_TinyBase(), memory=4, slots=4, write_rule="nope")
+
+
+def test_delta_accepts_a_fact_key():
+    model = GatedQwenRMT(
+        _TinyBase(), memory=4, slots=4, slot_rule="round_robin", write_rule="delta"
+    )
+    with torch.no_grad():
+        _, s = model(_ids(), None, fact_key=torch.randn(8))
+    assert torch.isfinite(s).all()
+
+
+def test_key_channel_writes_the_key_into_the_slot():
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, slot_rule="round_robin", key_channel=True)
+    key = torch.zeros(8)
+    key[0] = 1.0
+    with torch.no_grad():
+        _, s = model(_ids(), None, fact_key=key)
+    assert torch.equal(s[0, 0], key)  # slot 0, memory vector 0
+
+
+def test_readout_head_is_finite_and_starts_near_zero():
+    model = GatedQwenRMT(_TinyBase(), memory=4, slots=4, readout_head=True)
+    with torch.no_grad():
+        logits, _ = model(_ids(), None)
+    assert torch.isfinite(logits).all()
+    assert float(torch.sigmoid(model.readout_gate)) < 0.01  # ~no-op at step 0
 
 
 def test_fifo_uses_the_in_state_label_area():
@@ -377,3 +437,56 @@ def test_read_only_turn_leaves_state_and_metadata_untouched():
     assert torch.equal(s1, s0)
     assert torch.equal(model.slot_keys, keys_before)
     assert torch.equal(model.slot_lru, lru_before)
+
+
+def test_fact_key_matches_training_and_heldout_paraphrases():
+    """Every generated teach/ask pair must carry one shared canonical identity."""
+    import random
+
+    for seed in range(100):
+        rng = random.Random(seed)
+        for kwargs in ({"diverse": True}, {"diverse": True, "heldout": True}):
+            session, _ = fresh_fact(rng, **kwargs)
+            teach_key = make_fact_key(session[0][0], hidden_size=8)
+            ask_key = make_fact_key(session[1][0], hidden_size=8)
+            assert teach_key is not None, session[0][0]
+            assert ask_key is not None, session[1][0]
+            assert torch.equal(teach_key, ask_key), (session[0][0], session[1][0])
+
+
+def test_fact_key_parser_rejects_unrelated_text():
+    assert make_fact_key("請問今天的天氣如何？", hidden_size=8) is None
+
+
+
+def test_oracle_slot_mask_keeps_only_selected_slot_without_mutation():
+    state = torch.arange(1 * 12 * 3, dtype=torch.float32).reshape(1, 12, 3)
+    before = state.clone()
+    masked = mask_state_to_slot(state, slots=3, memory=4, slot_index=1)
+    shaped = masked.reshape(1, 3, 4, 3)
+    assert torch.equal(shaped[:, 0], torch.zeros_like(shaped[:, 0]))
+    assert torch.equal(shaped[:, 2], torch.zeros_like(shaped[:, 2]))
+    assert torch.equal(shaped[:, 1], state.reshape(1, 3, 4, 3)[:, 1])
+    assert torch.equal(state, before)
+
+
+def test_oracle_slot_mask_rejects_invalid_state_and_slot():
+    state = torch.zeros(1, 8, 3)
+    with pytest.raises(IndexError):
+        mask_state_to_slot(state, slots=2, memory=4, slot_index=2)
+    with pytest.raises(ValueError):
+        mask_state_to_slot(state, slots=3, memory=4, slot_index=0)
+
+
+def test_teacher_forced_answer_logprob_uses_answer_span_only():
+    logits = torch.tensor([[
+        [0.0, 8.0, 0.0],
+        [0.0, 0.0, 8.0],
+        [8.0, 0.0, 0.0],
+    ]])
+    targets = torch.tensor([[1, 2, 0]])
+    result = answer_token_logprob(logits, targets, answer_start=1)
+    assert result["tokens"] == 2
+    assert result["all_tokens_argmax"] is True
+    assert result["mean_logprob"] < 0
+    assert result["mean_nll"] > 0

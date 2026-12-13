@@ -22,8 +22,10 @@ If either side regresses, the gate is NOT a fix; report honestly.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -41,6 +43,40 @@ from train_qwen_rmt_fact import RELATIONS, entity, fresh_fact  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 BASE = REPO / "data" / "models" / "qwen3-0.6b"
 CORPUS = REPO / "data" / "core_corpus"
+
+
+def make_fact_key(text: str, hidden_size: int) -> torch.Tensor | None:
+    """Return one deterministic identity key for paired teach/ask paraphrases."""
+    patterns = (
+        (r"(?:記住：)?(.+?)的(最喜歡的顏色|最喜歡的水果|出生的城市|工作)(?:是什麼？|是|？)", None),
+        (r"有人說(.+?)偏愛|(.+?)偏愛什麼顏色", "最喜歡的顏色"),
+        (r"順便一提，(.+?)來自|(.+?)來自哪裡", "出生的城市"),
+        (r"(.+?)愛吃|(.+?)愛吃什麼", "最喜歡的水果"),
+        (r"別忘了，(.+?)當|(.+?)當什麼", "工作"),
+        (r"(.+?)最喜歡的顏色|(.+?)最喜歡什麼顏色", "最喜歡的顏色"),
+        (r"(.+?)出生在|(.+?)出生在哪裡", "出生的城市"),
+        (r"(.+?)最喜歡吃|(.+?)最喜歡吃什麼水果", "最喜歡的水果"),
+        (r"(.+?)的工作是|(.+?)做什麼工作", "工作"),
+    )
+    for pattern, canonical_relation in patterns:
+        match = re.search(pattern, text)
+        if not match:
+            continue
+        subject = next((group for group in match.groups() if group), None)
+        if not subject:
+            continue
+        relation = canonical_relation
+        if relation is None:
+            relation_match = re.search(
+                r"的(最喜歡的顏色|最喜歡的水果|出生的城市|工作)", text
+            )
+            relation = relation_match.group(1) if relation_match else None
+        if relation:
+            fid = "{}|{}".format(subject.strip(), relation)
+            seed = int.from_bytes(hashlib.sha256(fid.encode()).digest()[:8], "big") % (2**63)
+            gen = torch.Generator().manual_seed(seed)
+            return torch.randn(hidden_size, generator=gen)
+    return None
 
 
 class GatedQwenRMT(QwenRMT):
@@ -66,6 +102,9 @@ class GatedQwenRMT(QwenRMT):
         two_tier_dedup: bool = False,
         two_tier_dedup_hot: bool = False,
         label_dims: int = 0,
+        write_rule: str = "overwrite",
+        key_channel: bool = False,
+        readout_head: bool = False,
     ):
         super().__init__(base, memory)
         if int(slots) < 1:
@@ -146,6 +185,28 @@ class GatedQwenRMT(QwenRMT):
         self.label_dims = int(label_dims)
         if not (0 <= self.label_dims <= min(4, base.config.hidden_size - 1)):
             raise ValueError(f"label_dims out of range: {label_dims!r}")
+        # write_rule: "overwrite" = historical; "delta" = error-correcting write
+        # S <- S(I - b k k^T) + b v k^T (DeltaNet / fast-weight form). It ERASES
+        # the old association for the key instead of adding a second version.
+        if write_rule not in ("overwrite", "delta"):
+            raise ValueError(f"write_rule must be overwrite|delta, got {write_rule!r}")
+        self.write_rule = write_rule
+        if write_rule == "delta":
+            self.beta_logit = nn.Parameter(torch.zeros(1))  # sigmoid -> 0.5
+        # key_channel: the runtime's fact identity is carried INSIDE the state
+        # (memory vector 0 of the slot) and added to the question's first token,
+        # so attention can match them. Unlike the untrained delta key, this
+        # channel is trained end to end by the LM loss.
+        self.key_channel = bool(key_channel)
+        # readout_head: a second, memory-conditioned readout. It attends from
+        # the answer positions to the memory tokens and reuses the (frozen) LM
+        # head for the vocabulary, so no huge new matrix is added. The gate
+        # starts near zero, so step 0 equals the historical logits.
+        self.readout_head = bool(readout_head)
+        if self.readout_head:
+            self.readout_q = nn.Linear(base.config.hidden_size, base.config.hidden_size, bias=False)
+            self.readout_k = nn.Linear(base.config.hidden_size, base.config.hidden_size, bias=False)
+            self.readout_gate = nn.Parameter(torch.tensor(-6.0))
         # version_read: the per-slot age is part of the ADDRESS KEY only (it
         # shifts the read weights), never of the memory content. Zero init:
         # at step 0 the weights are uniform and the read equals the
@@ -206,6 +267,7 @@ class GatedQwenRMT(QwenRMT):
         state_off: bool = False,
         return_hs: bool = False,
         write: bool = True,
+        fact_key: torch.Tensor | None = None,
     ):
         """state_off=True zeroes ONLY the read memory: identical LoRA/base/
         write-memory path otherwise. Fair control for 'what does state add?'
@@ -220,6 +282,9 @@ class GatedQwenRMT(QwenRMT):
         so asking a question cannot consume or evict a fact slot. Default True
         keeps every historical number bit-for-bit."""
         emb = self.base.get_input_embeddings()(ids)
+        if self.key_channel and fact_key is not None:
+            emb = emb.clone()
+            emb[:, 0] = emb[:, 0] + fact_key.reshape(-1).to(emb.device, emb.dtype)
         b, n = ids.shape
         m = self.memory
         d = emb.shape[-1]
@@ -410,7 +475,25 @@ class GatedQwenRMT(QwenRMT):
                                 }
                             )
                         self._write_count += 1
-                        bank[i, index] = written[i]
+                        if self.write_rule == "delta":
+                            beta = torch.sigmoid(self.beta_logit)
+                            # A runtime-supplied fact key (the contract's
+                            # identity) replaces the hidden-mean guess.
+                            raw_k = (
+                                fact_key.reshape(-1).to(written.device, written.dtype)
+                                if fact_key is not None
+                                else written[i].mean(dim=0)
+                            )
+                            k = torch.nn.functional.normalize(raw_k, dim=-1)
+                            # erase the key's old association everywhere...
+                            bank[i] = bank[i] - beta * (bank[i] @ k).unsqueeze(-1) * k
+                            # ...then add the new value
+                            bank[i, index] = bank[i, index] + beta * written[i]
+                        else:
+                            bank[i, index] = written[i]
+                        if self.key_channel and fact_key is not None:
+                            # identity lives in the state, trained end to end
+                            bank[i, index, 0] = fact_key.reshape(-1).to(bank.device, bank.dtype)
                         if self.two_tier:
                             self._slot_used[index] = True
                             self._hot_ids[index] = set(int(t) for t in ids[i].tolist())
@@ -467,6 +550,14 @@ class GatedQwenRMT(QwenRMT):
                 recon, hs[:, read_len + n :, :].detach()
             )
         logits = self.base.lm_head(hs[:, read_len : read_len + n, :])
+        if self.readout_head:
+            mem_hs = hs[:, :read_len, :]
+            ans_hs = hs[:, read_len : read_len + n, :]
+            q = self.readout_q(ans_hs)
+            k = self.readout_k(mem_hs)
+            attn = torch.softmax(q @ k.transpose(1, 2) / (ans_hs.shape[-1] ** 0.5), dim=-1)
+            ctx = attn @ mem_hs
+            logits = logits + torch.sigmoid(self.readout_gate) * self.base.lm_head(ctx)
         if return_hs:
             return logits, new_state, hs
         return logits, new_state
@@ -524,6 +615,22 @@ def main() -> int:
         "--slot-rule",
         choices=("content", "round_robin", "round_robin_hit"),
         default="content",
+    )
+    p.add_argument("--write-rule", choices=("overwrite", "delta"), default="overwrite")
+    p.add_argument(
+        "--readout-head",
+        action="store_true",
+        help="memory-conditioned second readout mixed into the logits (K2)",
+    )
+    p.add_argument(
+        "--key-channel",
+        action="store_true",
+        help="carry a runtime fact key in the state and on the question token (trained)",
+    )
+    p.add_argument(
+        "--synthetic-plain",
+        action="store_true",
+        help="use the canonical teach/ask templates so (subject, relation) can be parsed",
     )
     p.add_argument(
         "--recency-read",
@@ -594,6 +701,9 @@ def main() -> int:
         recency_read=args.recency_read,
         version_read=args.version_read,
         slot_dropout=args.slot_dropout,
+        write_rule=args.write_rule,
+        key_channel=args.key_channel,
+        readout_head=args.readout_head,
     )
     if args.init_adapter and Path(args.init_adapter).is_file():
         payload = torch.load(args.init_adapter, map_location="cpu", weights_only=False)
@@ -610,7 +720,7 @@ def main() -> int:
         total = 0.0
         for _ in range(args.batch):
             if rng.random() < args.synthetic_ratio:
-                session, _ = fresh_fact(rng, diverse=True)
+                session, _ = fresh_fact(rng, diverse=not args.synthetic_plain)
             else:
                 session = sessions[rng.randrange(len(sessions))]
             state = None
@@ -620,7 +730,13 @@ def main() -> int:
                 full = (ids + answer)[: args.max_len]
                 x = torch.tensor([full[:-1]], dtype=torch.long, device=model.device)
                 y = torch.tensor([full], dtype=torch.long, device=model.device)
-                logits, state = model(x, state)
+                logits, state = model(
+                    x,
+                    state,
+                    fact_key=(
+                        make_fact_key(user, base.config.hidden_size) if args.key_channel else None
+                    ),
+                )
                 begin = len(ids) - 1
                 n = min(logits.shape[1] - begin, y.shape[1] - len(ids))
                 total = total + nn.functional.cross_entropy(
@@ -653,11 +769,20 @@ def main() -> int:
                     [[start_id] + enc(teach[0]) + [eos_id] + enc(teach[1]) + [eos_id]],
                     device=model.device,
                 )
-                _, state = model(t[:, :-1], None)
+                teach_key = (
+                    make_fact_key(teach[0], base.config.hidden_size) if args.key_channel else None
+                )
+                # The same fact identity must be present on write and read.
+                _, state = model(t[:, :-1], None, fact_key=teach_key)
                 q = torch.tensor([[start_id] + enc(ask[0]) + [eos_id]], device=model.device)
+                ask_key = (
+                    make_fact_key(ask[0], base.config.hidden_size) if args.key_channel else None
+                )
                 gen = list(q[0])
                 for _ in range(48):
-                    logits, _ = model(torch.tensor([gen], device=model.device), state)
+                    logits, _ = model(
+                        torch.tensor([gen], device=model.device), state, fact_key=ask_key
+                    )
                     nxt = int(logits[0, -1].argmax())
                     gen.append(nxt)
                     if nxt == eos_id:

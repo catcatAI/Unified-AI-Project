@@ -20,6 +20,7 @@ Pre-registered: report each arm; no threshold tuning after seeing numbers.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
@@ -34,6 +35,17 @@ from peft import LoraConfig, get_peft_model  # noqa: E402
 from train_qwen_rmt_fact import ATTRS, entity  # noqa: E402
 from train_qwen_rmt_gate import GatedQwenRMT  # noqa: E402
 from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
+
+
+PROBE_SEED = 20261206
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def main() -> int:
@@ -114,6 +126,32 @@ def main() -> int:
         help="reserve the last N memory dims as an in-container label area (time in dim -1)",
     )
     p.add_argument(
+        "--write-rule",
+        choices=("overwrite", "delta"),
+        default="overwrite",
+        help="overwrite (historical) or delta (erase the key's old association first)",
+    )
+    p.add_argument(
+        "--identity-key",
+        action="store_true",
+        help="with --write-rule delta: use a stable per-fact_id key instead of the hidden mean",
+    )
+    p.add_argument(
+        "--key-channel",
+        action="store_true",
+        help="carry the fact key in the state and on the question token (trained channel)",
+    )
+    p.add_argument(
+        "--key-ablate",
+        action="store_true",
+        help="with --key-channel: zero the key at READ time (does the model use it?)",
+    )
+    p.add_argument(
+        "--readout-head",
+        action="store_true",
+        help="memory-conditioned second readout mixed into the logits (K2)",
+    )
+    p.add_argument(
         "--dump-write-keys",
         default=None,
         help="optional path: save raw write-block means (CORR original/corrected + unrelated facts)",
@@ -160,6 +198,9 @@ def main() -> int:
         two_tier_dedup=args.two_tier_dedup,
         two_tier_dedup_hot=args.two_tier_dedup_hot,
         label_dims=args.label_dims,
+        write_rule=args.write_rule,
+        key_channel=args.key_channel,
+        readout_head=args.readout_head,
     )
     rmt.load_state_dict(payload["state_dict"], strict=False)
     rmt = rmt.to(torch.device(args.device))
@@ -170,24 +211,39 @@ def main() -> int:
         tok.convert_tokens_to_ids("<|im_start|>"),
         tok.convert_tokens_to_ids("<|im_end|>"),
     )
-    rng = random.Random(20261206)
+    rng = random.Random(PROBE_SEED)
     attrs = list(ATTRS)
 
-    def write(state, u, a):
+    def make_key(fact_id: str):
+        """Stable per-fact key: the runtime's identity in this prototype."""
+        seed = int.from_bytes(hashlib.sha256(fact_id.encode()).digest()[:8], "big") % (2**63)
+        g = torch.Generator().manual_seed(seed)
+        return torch.randn(rmt.mem.shape[-1], generator=g)
+
+    def write(state, u, a, fact_id=None):
         t = [start] + enc(u) + [eos] + enc(a) + [eos]
+        fk = None
+        if (args.identity_key or args.key_channel) and fact_id:
+            fk = make_key(fact_id)
         with torch.no_grad():
-            _, state = rmt(torch.tensor([t[:-1]], device=rmt.device), state)
+            _, state = rmt(torch.tensor([t[:-1]], device=rmt.device), state, fact_key=fk)
         return state, int(getattr(rmt, "last_written_slot", 0))
 
-    def ask(state, q):
+    def ask(state, q, fact_id=None):
         """Return (answer text, read weights of the first question pass)."""
         ids = [start] + enc(q) + [eos]
         g = list(ids)
         first = None
+        fk = make_key(fact_id) if (args.key_channel and fact_id) else None
+        if fk is not None and args.key_ablate:
+            fk = torch.zeros_like(fk)  # ablation: is the channel actually used?
         with torch.no_grad():
             for _ in range(40):
                 logits, _ = rmt(
-                    torch.tensor([g], device=rmt.device), state, write=not args.no_write_on_ask
+                    torch.tensor([g], device=rmt.device),
+                    state,
+                    write=not args.no_write_on_ask,
+                    fact_key=fk,
                 )
                 if first is None:
                     first = getattr(rmt, "last_read_weights", None)
@@ -218,17 +274,18 @@ def main() -> int:
         other_means = []
 
         for k in (1, 2, 4, 6):
-            state, target_slot = write(None, teach, "記住囉！")
+            state, target_slot = write(None, teach, "記住囉！", fact_id=f"{who}|{attr}")
             for j in range(1, k):
                 state, _ = write(
                     state,
                     f"記住：{entity(rng)}的{rng.choice(attrs)}是"
                     f"{rng.choice(ATTRS[rng.choice(attrs)])}。",
                     "記住囉！",
+                    fact_id=f"other|{k}|{j}",
                 )
                 if k == 4:
                     other_means.append(rmt.last_write_mean[0].clone())
-            got, weights = ask(state, q)
+            got, weights = ask(state, q, fact_id=f"{who}|{attr}")
             arms[f"R{k}"]["hit"] += int(value in got)
             arms[f"R{k}"]["out_of_set"] += int(got.strip() not in ATTRS[attr])
             arms[f"R{k}"]["address_hit"] += int(
@@ -238,9 +295,11 @@ def main() -> int:
         # correction arm: teach v1, then correct to v2, ask
         v1 = rng.choice(ATTRS[attr])
         v2 = rng.choice([x for x in ATTRS[attr] if x != v1])
-        state, _ = write(None, f"記住：{who}的{attr}是{v1}。", "記住囉！")
+        state, _ = write(None, f"記住：{who}的{attr}是{v1}。", "記住囉！", fact_id=f"{who}|{attr}")
         orig_mean = rmt.last_write_mean[0].clone()
-        state, target_slot = write(state, f"更正：{who}的{attr}其實是{v2}。", "了解，已更正。")
+        state, target_slot = write(
+            state, f"更正：{who}的{attr}其實是{v2}。", "了解，已更正。", fact_id=f"{who}|{attr}"
+        )
         corr_mean = rmt.last_write_mean[0].clone()
         if args.dump_write_keys:
             key_dump.append(
@@ -254,7 +313,7 @@ def main() -> int:
                     ),
                 }
             )
-        got, weights = ask(state, q)
+        got, weights = ask(state, q, fact_id=f"{who}|{attr}")
         arms["CORR"]["hit"] += int(v2 in got)
         arms["CORR"]["out_of_set"] += int(got.strip() not in ATTRS[attr])
         arms["CORR"]["old"] += int(v1 in got and v2 not in got)
@@ -269,9 +328,30 @@ def main() -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         torch.save(key_dump, target)
 
+    base_path = Path(args.base)
+    adapter_path = Path(args.adapter)
+    base_weights = sorted(
+        path for path in base_path.glob("*.safetensors") if path.is_file()
+    )
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "samples": args.samples,
+        "reproducibility": {
+            "seed": PROBE_SEED,
+            "argv": sys.argv,
+            "python": sys.version.split()[0],
+            "torch": torch.__version__,
+            "device": args.device,
+            "cuda_available": torch.cuda.is_available(),
+            "xpu_available": bool(hasattr(torch, "xpu") and torch.xpu.is_available()),
+            "adapter_path": str(adapter_path),
+            "adapter_sha256": sha256_file(adapter_path),
+            "base_path": str(base_path),
+            "base_config_sha256": sha256_file(base_path / "config.json"),
+            "base_weights": {
+                path.name: sha256_file(path) for path in base_weights
+            },
+        },
         # Which switches produced this report. Without this a reader cannot
         # tell the historical arm from a read-only/content-key rerun.
         "config": {
@@ -290,6 +370,10 @@ def main() -> int:
             "two_tier_dedup": args.two_tier_dedup,
             "two_tier_dedup_hot": args.two_tier_dedup_hot,
             "label_dims": args.label_dims,
+            "write_rule": args.write_rule,
+            "identity_key": args.identity_key,
+            "key_channel": args.key_channel,
+            "readout_head": args.readout_head,
         },
         "arms": {
             k: {
