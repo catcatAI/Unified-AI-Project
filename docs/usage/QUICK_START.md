@@ -41,6 +41,13 @@ Optional finer-grained groups can be mixed too, e.g.
 `data`, `media`, `gpu`, `cache`, `google`, `docs`, `nlp`, `installer`, `game`.
 `full` installs absolutely everything.
 
+> **Intel Arc / XPU note**: the `gpu` extra is only telemetry (pynvml). Actually
+> running on an Intel GPU needs an **XPU build of torch** plus Intel's compute
+> runtime (Level Zero + a matching OpenCL ICD) - PyPI's torch is a CUDA build
+> and will not see the device. See
+> [hardware.md](../user_guide/hardware.md#intel-xpu-軟體堆疊arc2026-12-13) for the
+> verified setup and the gradient-path check.
+
 ## Step 1: Clone & Setup
 
 ```powershell
