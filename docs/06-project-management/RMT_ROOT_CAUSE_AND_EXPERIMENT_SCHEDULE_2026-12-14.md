@@ -167,10 +167,9 @@ Oracle 8×4 的 Teacher-forced 數據顯示 state 條件對正確答案序列的
 
 ## 4. 本機當前狀態（2026-12-14 檢查）
 
-- PID 292520 仍在執行：train_qwen_rmt_gate.py --steps 500 ... --device xpu --empty-init mem --readout-head。
-- 該程序約 100% CPU，RSS 約 42 MiB；先前使用者回報 XPU UR_RESULT_ERROR_DEVICE_LOST，程序仍掛著並持有 renderD128。
-- 最近資源快照：可用 RAM 約 3.5 GiB；zram 約 3.5/3.9 GiB；swapfile 約 5.4/24 GiB。
-- 結論：**P0 未完成；目前禁止啟動新的 XPU 模型實驗。** 不殺程序、不重啟裝置、不更換驅動。
+- **第三輪（XPU 閘門解除）**：PID 292520 已不存在（由使用者停止）；可用 RAM 11 GiB；swap 0 B；`torch.xpu.is_available()=True`。P0 完成條件全部滿足，P2 已開始執行（見 RMT_P2_INIT_AB_PREREG_2026-12-14.md）。
+- 前兩輪快照（歷史）：PID 292520 在 XPU device lost 後仍掛起、約 100% CPU；可用 RAM 約 3.5–3.9 GiB；swap 9.6–9.9 GiB。
+- 程序遺留檔案與 log 不在本輪自行清理。
 
 ## 5. 已做的程式準備
 

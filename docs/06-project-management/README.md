@@ -101,3 +101,8 @@ Key technical risks currently tracked:
 
 For detailed risk register see `MASTER_CONSOLIDATED_PLAN.md` (S/A/B/C/D/E task
 hierarchy).
+
+
+## Cross-repository research coordination
+
+- [Three-repository research program and gated schedule](THREE_REPO_RESEARCH_PROGRAM_2026-12-14.md) — coordinates Unified-AI-Project, ACQJ and Mainspace while keeping their hypotheses, evidence and acceptance gates independent. This is a coordination document, not a replacement for each repository's authoritative plan.

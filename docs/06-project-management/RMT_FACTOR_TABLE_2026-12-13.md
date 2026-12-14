@@ -175,3 +175,16 @@ adapter `angela_key_channel`、8 samples × 4 facts、三臂：
 - 2026-12-14：版本契約 probe 完成（120 題／臂）：resolved current hit 47/120，判定部分成立；瓶頸收斂到值端解碼。XPU 環境已由隔離 venv 在 Arc B570 上重新驗證；下一步改為單一事實 Oracle 解碼診斷。詳見 [實驗就緒計畫](RMT_EXPERIMENT_READY_2026-12-14.md)。
 - 2026-12-14：新增 [Oracle 解碼預登記](plans/RMT_ORACLE_DECODE_PREREG_2026-12-14.md) 與 `scripts/probe_rmt_oracle_decode.py`；只完成 CPU helper tests，尚未載入模型或使用 XPU。確認現有 state 沒有 token-ID 對齊，Copy Head 暫緩。
 - Oracle probe 已有 zero-memory／full-memory／oracle-slot 三臂，teacher-forced 與 free-generation 分開；先做 8×4 小型診斷，不做訓練。等待電腦空閒與使用者允許。
+
+
+## 10. 根因診斷與實驗排程（2026-12-14）
+
+新增 [RMT 根因診斷與實驗排程](RMT_ROOT_CAUSE_AND_EXPERIMENT_SCHEDULE_2026-12-14.md)，將後續工作改為 P0→P1→P2→P3→P4/P5 的依賴式排程，而非每次通知才啟動單一實驗。
+
+目前優先級：
+- P0：舊 K2 readout 訓練程序 PID 292520 仍以約 100% CPU 執行；可用 RAM 約 3.5 GiB、swap 壓力仍高。禁止啟動新 XPU 工作。
+- P1：修正 Oracle probe 的實驗條件與指標。已要求明確指定 empty_init，並拆分 value-token 與 EOS likelihood、保存 exact／空輸出／停止原因。
+- P2：P0、P1 完成且資源 gate 通過後，才以同一 Adapter 做 empty_init=mem vs zeros 的 matched A/B。
+- P3：再分離單事實候選值可辨識性與 free-generation 能力。
+
+CPU-only 驗證：tests/ai/test_qwen_rmt_slot_write.py 為 34 passed、1 xfailed；py_compile、CLI help、git diff --check 通過。沒有啟動模型載入、XPU 推論或訓練。

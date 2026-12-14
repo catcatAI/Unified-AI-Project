@@ -138,3 +138,19 @@ Oracle harness 已建立於 `scripts/probe_rmt_oracle_decode.py`，其預登記�
 - 以 `empty_init=mem`（adapter 的訓練設定）重跑同一 oracle 診斷，確認設定不一致的影響。
 - 更大樣本的 oracle 診斷。
 - Copy head：仍缺 source token ID 對齊資料契約。
+
+
+## 7. 根因診斷與排程更新（2026-12-14）
+
+後續實驗以 [RMT 根因診斷與實驗排程](RMT_ROOT_CAUSE_AND_EXPERIMENT_SCHEDULE_2026-12-14.md) 為執行依據。新增根因登錄 RC-01～RC-12，將初始化契約、Teacher-forced EOS 混算、Free-generation 評估、生成異常、checkpoint metadata、XPU 程序與資源狀態分開追蹤。
+
+Oracle probe 已做 CPU-only 測量修正：
+- 新增必填 --empty-init {zeros,mem}，並將設定寫入 JSON。
+- Teacher-forced 指標拆分 value tokens 與 EOS；保留原本 value+EOS legacy 指標。
+- Free-generation 新增 exact match、空輸出、生成 token 數、EOS 結束原因；substring hit 保留作舊指標。
+- Teacher-forced 與 free-generation 均使用 write=False；AST 契約測試鎖住這兩個呼叫點。
+- 結果 JSON 附完整 run manifest（CLI、架構參數、empty_init、device、adapter checkpoint metadata、base config、code commit/dirty、probe sha256）。
+
+驗證：35 passed、1 xfailed；py_compile、CLI help、git diff --check 通過。這些只證明 harness 與 helper 的 CPU 測試通過，尚未證明模型能力改善。
+
+目前 P0 尚未完成：PID 292520 仍在 CPU 100% 執行，最近可用 RAM 約 3.5 GiB。**禁止啟動新的 XPU 模型工作**。下一個模型實驗是 matched-init A/B，但必須先完成 P0、確認 Adapter 訓練條件與資源 gate。
