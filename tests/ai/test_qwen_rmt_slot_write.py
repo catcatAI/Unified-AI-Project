@@ -27,8 +27,17 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from train_qwen_rmt_gate import GatedQwenRMT, make_fact_key  # noqa: E402
-from probe_rmt_oracle_decode import answer_token_logprob, mask_state_to_slot  # noqa: E402
+from probe_rmt_oracle_decode import (  # noqa: E402
+    answer_token_logprob,
+    choose_wrong_slot,
+    mask_state_to_slot,
+    repeat_state_to_slots,
+    scale_state_to_slot,
+    state_stats,
+    weight_identity,
+)
 from train_qwen_rmt_fact import fresh_fact  # noqa: E402
+from probe_rmt_single_fact import rank_candidates, value_logprob  # noqa: E402
 
 
 class _TinyBase(torch.nn.Module):
@@ -478,6 +487,104 @@ def test_oracle_slot_mask_rejects_invalid_state_and_slot():
         mask_state_to_slot(state, slots=3, memory=4, slot_index=0)
 
 
+def test_oracle_repeat_copies_selected_slot_without_mutation():
+    state = torch.arange(1 * 12 * 3, dtype=torch.float32).reshape(1, 12, 3)
+    before = state.clone()
+    repeated = repeat_state_to_slots(state, slots=3, memory=4, slot_index=1)
+    shaped = repeated.reshape(1, 3, 4, 3)
+    original = state.reshape(1, 3, 4, 3)
+    for slot in range(3):
+        assert torch.equal(shaped[:, slot], original[:, 1])
+    assert torch.equal(state, before)
+
+
+def test_oracle_scale_keeps_one_slot_with_requested_magnitude():
+    state = torch.ones(1, 8, 2)
+    scaled = scale_state_to_slot(state, slots=2, memory=4, slot_index=0, factor=2.0)
+    shaped = scaled.reshape(1, 2, 4, 2)
+    assert torch.equal(shaped[:, 0], torch.full_like(shaped[:, 0], 2.0))
+    assert torch.equal(shaped[:, 1], torch.zeros_like(shaped[:, 1]))
+    with pytest.raises(ValueError):
+        scale_state_to_slot(state, slots=2, memory=4, slot_index=0, factor=0)
+
+
+def test_wrong_slot_control_is_deterministic_and_never_the_gold_slot():
+    first = choose_wrong_slot(20261214, sample_index=0, fact_index=0, slots=4, gold_slot=2)
+    second = choose_wrong_slot(20261214, sample_index=0, fact_index=0, slots=4, gold_slot=2)
+    assert first == second
+    assert first is not None and first != 2 and 0 <= first < 4
+    assert choose_wrong_slot(20261214, 0, 0, slots=1, gold_slot=0) is None
+
+
+def test_state_stats_reports_slot_count_and_magnitude():
+    full = torch.ones(1, 8, 2)
+    full_stats = state_stats(full, full, slots=2, memory=4)
+    assert full_stats["nonzero_slots"] == 2
+    assert full_stats["state_norm_ratio_vs_full"] == pytest.approx(1.0)
+    raw = mask_state_to_slot(full, slots=2, memory=4, slot_index=0)
+    raw_stats = state_stats(raw, full, slots=2, memory=4)
+    assert raw_stats["nonzero_slots"] == 1
+    assert 0 < raw_stats["state_norm_ratio_vs_full"] < 1
+
+
+def test_single_fact_value_logprob_excludes_eos_target():
+    logits = torch.tensor([[
+        [0.0, 8.0, 0.0],
+        [0.0, 0.0, 8.0],
+        [8.0, 0.0, 0.0],
+    ]])
+    targets = torch.tensor([[1, 2, 0]])
+    result = value_logprob(logits, targets, answer_start=0, value_token_count=2)
+    assert result["tokens"] == 2
+    assert result["mean_logprob"] < 0
+    assert result["total_logprob"] == pytest.approx(2 * result["mean_logprob"])
+
+
+def test_single_fact_rank_candidates_is_gold_relative():
+    scores = {"a": -1.0, "b": -3.0, "c": -2.0}
+    ranked = rank_candidates(scores, "b")
+    assert ranked["gold_rank"] == 3
+    assert ranked["top1_is_gold"] is False
+    assert ranked["order"] == ["a", "c", "b"]
+    assert ranked["margin_vs_best_other"] == pytest.approx(-2.0)
+    best = rank_candidates(scores, "a")
+    assert best["gold_rank"] == 1
+    assert best["top1_is_gold"] is True
+    assert best["margin_vs_best_other"] == pytest.approx(1.0)
+
+
+def test_single_fact_rank_candidates_requires_gold():
+    with pytest.raises(KeyError):
+        rank_candidates({"a": 0.0}, "b")
+
+
+def test_weight_identity_keeps_provenance_separate_from_effective_weights(tmp_path):
+    """A manifest must never present a base-file hash as the effective weights."""
+    adapter = tmp_path / "adapter.pt"
+    adapter.write_bytes(b"adapter")
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_text("{}", encoding="utf-8")
+    block = weight_identity(adapter, "adapter-sha", base)
+    assert block["effective_weights_checkpoint_sha256"] == "adapter-sha"
+    assert block["effective_weights_sha256"].startswith("unverified")
+    assert block["base_files_sha256"]["role"].startswith("provenance only")
+    assert block["base_files_sha256"]["config.json"] != "adapter-sha"
+    assert "adapter.pt" in block["effective_weights_source"]
+
+
+def test_p5f_write_order_places_target_at_each_position():
+    from probe_rmt_p5f_position import write_order_for_position
+
+    facts = ["T", "d1", "d2", "d3"]
+    for position in range(4):
+        order = write_order_for_position(facts, 0, position)
+        assert order[position] == "T"
+        assert sorted(order) == sorted(facts)
+    with pytest.raises(IndexError):
+        write_order_for_position(facts, 0, 4)
+
+
 def test_teacher_forced_answer_logprob_uses_answer_span_only():
     logits = torch.tensor([[
         [0.0, 8.0, 0.0],
@@ -490,3 +597,54 @@ def test_teacher_forced_answer_logprob_uses_answer_span_only():
     assert result["all_tokens_argmax"] is True
     assert result["mean_logprob"] < 0
     assert result["mean_nll"] > 0
+
+def test_teacher_forced_value_tokens_are_separated_from_eos():
+    logits = torch.tensor([[
+        [0.0, 8.0, 0.0],
+        [0.0, 0.0, 8.0],
+        [8.0, 0.0, 0.0],
+    ]])
+    targets = torch.tensor([[1, 2, 0]])
+    result = answer_token_logprob(
+        logits, targets, answer_start=0, value_token_count=2
+    )
+    assert result["tokens"] == 3  # legacy span includes value + EOS
+    assert result["value_tokens"] == 2
+    assert result["value_all_tokens_argmax"] is True
+    assert result["eos_argmax"] is True
+    assert result["value_mean_logprob"] < 0
+    assert result["eos_logprob"] < 0
+
+
+def test_probe_read_paths_pass_write_false():
+    """Probe contract: every model() call in the oracle probe must be read-only.
+
+    The model-level test above locks GatedQwenRMT's write=False behaviour; this
+    one locks the probe's call sites (teacher-forced and free generation), so a
+    future edit cannot silently make a read turn consume or evict a slot.
+    """
+    import ast
+    from pathlib import Path
+
+    probe = Path(__file__).resolve().parents[2] / "scripts" / "probe_rmt_oracle_decode.py"
+    tree = ast.parse(probe.read_text(encoding="utf-8"))
+    read_functions = {"run_teacher", "run_generation"}
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in read_functions:
+            found[node.name] = [
+                call
+                for call in ast.walk(node)
+                if isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "model"
+            ]
+    assert set(found) == read_functions, f"probe read functions changed: {sorted(found)}"
+    for name, calls in found.items():
+        assert calls, f"{name}() no longer calls model(); update this contract test"
+        for call in calls:
+            write = [kw.value for kw in call.keywords if kw.arg == "write"]
+            assert write, f"{name}(): model() call at line {call.lineno} must pass write="
+            assert isinstance(write[0], ast.Constant) and write[0].value is False, (
+                f"{name}(): model() call at line {call.lineno} must pass write=False"
+            )
