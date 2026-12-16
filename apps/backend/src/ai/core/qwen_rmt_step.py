@@ -30,6 +30,8 @@ class QwenRMTStep:
     """CoreStep implementation backed by a single Qwen+RMT weights file."""
 
     model_kind = "qwen_rmt"
+    #: ai_step returns a NEW CoreState instead of mutating the input.
+    state_update_mode = "replacement"
 
     def __init__(
         self,

@@ -64,7 +64,8 @@ import zlib
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional
 
-from ai.core.core_state import CoreState, CoreStateError
+from ai.core.core_state import CoreState, CoreStateError, CoreStateInvalid
+from ai.core import dsdc_trigger
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +273,49 @@ def _disk_version(state_path: Path) -> Optional[int]:
         return None
 
 
+def _validated_next_state(
+    core: Any, previous: CoreState, snapshot: dict, returned: Any
+) -> CoreState:
+    """Contract check for the state ``ai_step`` hands back.
+
+    ``snapshot`` holds the identity fields captured *before* the call: an
+    in-place core mutates the same object, so comparing against ``previous``
+    afterwards would always agree. Validates ownership, identity and version
+    rules; never mutates the state. ``IN_PLACE`` cores must return the same
+    object, ``REPLACEMENT`` cores may return a new one, but both must keep the
+    same session, user, model kind and weights hash, and must not move the
+    version or ticks backwards. Any violation raises before the state file is
+    touched.
+    """
+    if not isinstance(returned, tuple) or len(returned) != 2:
+        raise CoreStateInvalid("ai_step must return (logits, state)")
+    _, next_state = returned
+    if next_state is None:
+        raise CoreStateInvalid("ai_step returned no state")
+    if not isinstance(next_state, CoreState):
+        raise CoreStateInvalid(
+            f"ai_step state must be CoreState, got {type(next_state).__name__}"
+        )
+    mode = getattr(core, "state_update_mode", "replacement")
+    if mode not in ("in_place", "replacement"):
+        raise CoreStateInvalid(f"unknown state_update_mode {mode!r}")
+    if mode == "in_place" and next_state is not previous:
+        raise CoreStateInvalid("an in_place core must return the same state object")
+    if next_state.model_kind != snapshot["model_kind"]:
+        raise CoreStateInvalid("ai_step changed the core identity")
+    if next_state.weights_hash != core.weights_hash():
+        raise CoreStateInvalid("ai_step state weights_hash does not match the loaded core")
+    if (next_state.user_id, next_state.session_id) != (
+        snapshot["user_id"], snapshot["session_id"]
+    ):
+        raise CoreStateInvalid("ai_step state crossed a session or user boundary")
+    if next_state.state_version < snapshot["state_version"]:
+        raise CoreStateInvalid("ai_step state version went backwards")
+    if next_state.ticks < snapshot["ticks"]:
+        raise CoreStateInvalid("ai_step state ticks went backwards")
+    return next_state
+
+
 class ChatCoreRuntime:
     """One core, one state object, advanced once per turn.
 
@@ -428,6 +472,8 @@ class ChatCoreRuntime:
         user_id: str = "",
         now: Optional[float] = None,
         expected_version: Optional[int] = None,
+        task_id: str = "",
+        step_id: int = 0,
     ) -> Optional[Dict[str, Any]]:
         """Advance the state by this turn; return provenance, or None on refusal.
 
@@ -451,6 +497,10 @@ class ChatCoreRuntime:
         if not enabled():
             self._last_refusal = f"{ENABLE_ENV} is not set"
             return None
+        if not isinstance(task_id, str):
+            raise ValueError("task_id must be a string")
+        if isinstance(step_id, bool) or not isinstance(step_id, int) or step_id < 0:
+            raise ValueError("step_id must be a non-negative integer")
         core = self._loaded_core()
         if core is None:
             self._last_refusal = self._load_error or "checkpoint is not loaded"
@@ -465,7 +515,8 @@ class ChatCoreRuntime:
             try:
                 with _cross_process_lock(state_path / LOCK_FILENAME):
                     return self._advance_locked(
-                        core, state_path, text, session_id, user_id, now, expected_version
+                        core, state_path, text, session_id, user_id, now, expected_version,
+                        task_id, step_id,
                     )
             except TimeoutError as exc:
                 self._last_refusal = str(exc)
@@ -536,6 +587,8 @@ class ChatCoreRuntime:
         user_id: str,
         now: Optional[float],
         expected_version: Optional[int],
+        task_id: str = "",
+        step_id: int = 0,
     ) -> Optional[Dict[str, Any]]:
         """The load → al_step → ai_step → save body; caller holds both locks."""
         stamp_now = float(now if now is not None else time.time())
@@ -560,8 +613,27 @@ class ChatCoreRuntime:
         tokens = torch.tensor(
             [hash_token_ids(text, int(getattr(core, "token_count")))], dtype=torch.long
         )
+        snapshot = {
+            "model_kind": state.model_kind,
+            "user_id": state.user_id,
+            "session_id": state.session_id,
+            "state_version": state.state_version,
+            "ticks": state.ticks,
+        }
         with torch.no_grad():
-            core.ai_step(tokens, state)
+            returned = core.ai_step(tokens, state)
+        next_state = _validated_next_state(core, state, snapshot, returned)
+        # DSDC receiving point: record what the interface returned. A plain
+        # (logits, state) return is an observation, never a model request.
+        observation = dsdc_trigger.observe_ai_step(
+            session_id=session_id,
+            task_id=task_id,
+            step_id=step_id,
+            state_version=int(next_state.state_version),
+            returned=returned,
+            input_state=state,
+        )
+        state = next_state
 
         if not created:
             # R3's version check: the counter we read must still be the one on
@@ -601,6 +673,7 @@ class ChatCoreRuntime:
             "created": created,
             "weights_hash": core.weights_hash(),
             "state_path": str(state_path),
+            "dsdc_observation": observation,
         }
 
     @staticmethod

@@ -87,6 +87,10 @@ class StatefulCore:
     """
 
     model_kind = "core"
+    #: How ai_step updates the state: IN_PLACE cores mutate and return the
+    #: same object; REPLACEMENT cores may return a new CoreState. The runtime
+    #: validates ownership and version either way (see stateful_runtime).
+    state_update_mode = "in_place"
     token_count: int
     hidden: int
     emb: int

@@ -17,7 +17,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from ai.core.core_state import CoreState  # noqa: E402
+from ai.core.core_state import CoreState, CoreStateInvalid  # noqa: E402
 from ai.core.stateful_decoder import SSMCore  # noqa: E402
 from ai.core.stateful_runtime import (  # noqa: E402
     BACKEND_NAME,
@@ -584,3 +584,324 @@ def test_an_unreadable_state_file_is_refused_rather_than_resurrected(monkeypatch
     assert runtime.advance("second", session_id="s1", now=1120.0) is None
     assert "cannot verify the version on disk" in (runtime.last_refusal or "")
     assert not (state_path / "meta.json").exists()
+
+
+# -- T0-C: receiving-point baseline -----------------------------------------
+#
+# What the current production interfaces can actually carry a TriggerSignal
+# on. These tests do not change the generation path; they only observe it.
+
+
+def _instrumented_runtime(monkeypatch, tmp_path):
+    """A live SSM runtime whose core step methods are counted."""
+    monkeypatch.setenv("ANGELA_STATEFUL_CORE", "1")
+    runtime = _runtime(_checkpoint(tmp_path / "core"))
+    core = runtime._loaded_core()
+    counts = {"ai_step": 0, "al_step": 0}
+    real_ai, real_al = core.ai_step, core.al_step
+
+    def counted_ai(tokens, state):
+        counts["ai_step"] += 1
+        return real_ai(tokens, state)
+
+    def counted_al(dt_s, state):
+        counts["al_step"] += 1
+        return real_al(dt_s, state)
+
+    monkeypatch.setattr(core, "ai_step", counted_ai)
+    monkeypatch.setattr(core, "al_step", counted_al)
+    return runtime, counts, core
+
+
+def test_t0c_ai_step_return_value_is_discarded_by_the_runtime(monkeypatch, tmp_path) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    sentinel = object()
+    counted = core.ai_step
+
+    def ai_with_sentinel(tokens, state):
+        counted(tokens, state)
+        return sentinel, state
+
+    monkeypatch.setattr(core, "ai_step", ai_with_sentinel)
+    report = runtime.advance("hello", session_id="s1", user_id="u1")
+
+    assert report is not None
+    assert counts["ai_step"] == 1
+    assert counts["al_step"] == 0  # a new session has no elapsed time
+    assert sentinel not in report.values()
+    assert "logits" not in report and "state" not in report
+
+
+def test_t0c_a_gap_turn_calls_al_step_then_ai_step(monkeypatch, tmp_path) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    first = runtime.advance("hello", session_id="s1", user_id="u1")
+    saved = CoreState.load(Path(first["state_path"]))
+    runtime.advance(
+        "second", session_id="s1", user_id="u1",
+        now=_parse_stamp(saved.last_update) + 30.0,
+    )
+    assert counts == {"ai_step": 2, "al_step": 1}
+
+
+def test_t0c_receiving_point_sees_session_and_version_but_no_task_or_step(
+    monkeypatch, tmp_path,
+) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    counted = core.ai_step
+    seen = {}
+
+    def capture(tokens, state):
+        seen.update({
+            "session_id": state.session_id,
+            "user_id": state.user_id,
+            "state_version": state.state_version,
+            "ticks": state.ticks,
+            "token_shape": tuple(tokens.shape),
+            "token_count": core.token_count,
+            "has_task": hasattr(state, "task_id"),
+            "has_step": hasattr(state, "step"),
+        })
+        return counted(tokens, state)
+
+    monkeypatch.setattr(core, "ai_step", capture)
+    runtime.advance("hello", session_id="session-a", user_id="user-a")
+
+    assert seen["session_id"] == "session-a"
+    assert seen["user_id"] == "user-a"
+    assert seen["state_version"] == 0
+    assert seen["token_shape"][0] == 1
+    assert seen["token_shape"][1] <= seen["token_count"]
+    assert seen["has_task"] is False and seen["has_step"] is False
+
+
+def test_t0c_step_exception_propagates_and_leaves_the_state_unchanged(
+    monkeypatch, tmp_path,
+) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    first = runtime.advance("hello", session_id="s1", user_id="u1")
+    state_path = Path(first["state_path"])
+    before = {p.name: p.read_bytes() for p in state_path.iterdir() if p.is_file()}
+
+    def boom(tokens, state):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(core, "ai_step", boom)
+    saved = CoreState.load(state_path)
+    with pytest.raises(RuntimeError, match="boom"):
+        runtime.advance(
+            "second", session_id="s1", user_id="u1",
+            now=_parse_stamp(saved.last_update) + 10.0,
+        )
+    after = {p.name: p.read_bytes() for p in state_path.iterdir() if p.is_file()}
+    assert after == before  # the runtime does not swallow; the route layer does
+
+
+def test_t0c_identical_turns_are_not_deduplicated(monkeypatch, tmp_path) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    first = runtime.advance("same text", session_id="s1", user_id="u1")
+    saved = CoreState.load(Path(first["state_path"]))
+    second = runtime.advance(
+        "same text", session_id="s1", user_id="u1",
+        now=_parse_stamp(saved.last_update) + 1.0,
+    )
+    assert counts["ai_step"] == 2
+    assert second["state_version"] > first["state_version"]
+
+
+@pytest.mark.parametrize("hook", ["token_logits", "consume", "end_turn", "cache_write"])
+def test_t0c_decode_hooks_are_not_called_by_the_chat_runtime(
+    monkeypatch, tmp_path, hook,
+) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    calls = []
+    real = getattr(core, hook)
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(core, hook, counted)
+    runtime.advance("hello", session_id="s1", user_id="u1")
+    assert calls == []
+
+
+# -- T0-D: observation and admission boundary --------------------------------
+#
+# The runtime records what ai_step returned. It never turns a plain return
+# into a model-requested trigger: the CoreStep contract has no request channel.
+
+
+def test_t0d_ai_step_return_is_an_observation_not_a_trigger(monkeypatch, tmp_path) -> None:
+    from ai.core import dsdc_trigger
+
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    report = runtime.advance(
+        "hello", session_id="s1", user_id="u1", task_id="task-a", step_id=3
+    )
+    observation = report["dsdc_observation"]
+
+    assert tuple(observation) == dsdc_trigger.OBSERVATION_KEYS
+    assert observation["receiver"] == "ai_step"
+    assert observation["claim"] == dsdc_trigger.CLAIM_RETURN_OBSERVED
+    assert observation["session_id"] == "s1"
+    assert observation["task_id"] == "task-a"
+    assert observation["step_id"] == 3
+    assert observation["state_version"] == 1
+    assert observation["has_logits"] is True
+    assert observation["has_state"] is True
+    assert observation["returned_state_is_input"] is True  # the SSM mutates in place
+    assert observation["model_request"] is None
+
+
+def test_t0d_task_and_step_identify_separate_turns(monkeypatch, tmp_path) -> None:
+    runtime, counts, core = _instrumented_runtime(monkeypatch, tmp_path)
+    first = runtime.advance("hello", session_id="s1", user_id="u1", task_id="task-a", step_id=0)
+    second = runtime.advance("hello", session_id="s2", user_id="u1", task_id="task-b", step_id=7)
+
+    a, b = first["dsdc_observation"], second["dsdc_observation"]
+    assert a["session_id"] == "s1" and b["session_id"] == "s2"
+    assert a["task_id"] == "task-a" and b["task_id"] == "task-b"
+    assert a["step_id"] == 0 and b["step_id"] == 7
+
+
+def test_t0d_observation_does_not_change_the_advanced_state(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("ANGELA_STATEFUL_CORE", "1")
+    with monkeypatch.context() as context:
+        context.setattr(
+            "ai.core.stateful_runtime.dsdc_trigger.observe_ai_step",
+            lambda **kwargs: None,
+        )
+        control_runtime = _runtime(_checkpoint(tmp_path / "core-control"))
+        control = control_runtime.advance("hello", session_id="s1", user_id="u1", now=1000.0)
+    probe_runtime = _runtime(_checkpoint(tmp_path / "core-probe"))
+    probe = probe_runtime.advance("hello", session_id="s1", user_id="u1", now=1000.0)
+
+    assert "dsdc_observation" not in control or control["dsdc_observation"] is None
+    assert probe["dsdc_observation"] is not None
+    for key, value in control.items():
+        if key in ("state_path", "dsdc_observation"):
+            continue
+        assert probe[key] == value, key
+
+    control_state = CoreState.load(control_runtime.state_path_for("s1"))
+    probe_state = CoreState.load(probe_runtime.state_path_for("s1"))
+    assert probe_state.state_version == control_state.state_version
+    assert probe_state.ticks == control_state.ticks
+    for name in control_state.tensors:
+        assert (probe_state.tensors[name] == control_state.tensors[name]).all(), name
+
+
+def test_t0d_invalid_task_or_step_is_rejected(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("ANGELA_STATEFUL_CORE", "1")
+    runtime = _runtime(_checkpoint(tmp_path / "core"))
+    with pytest.raises(ValueError, match="step_id"):
+        runtime.advance("x", session_id="s", step_id=-1)
+    with pytest.raises(ValueError, match="task_id"):
+        runtime.advance("x", session_id="s", task_id=None)
+
+
+def test_t0d_observation_build_is_cheap() -> None:
+    import time
+
+    from ai.core import dsdc_trigger
+
+    logits = SSMCore(TOKEN_COUNT, **SMALL).eval().ai_step(
+        __import__("torch").zeros(1, 3, dtype=__import__("torch").long),
+        CoreState.create(
+            model_kind="ssm", weights_hash="sha256:" + "0" * 64, user_id="u", session_id="s",
+            tensors={"h": __import__("torch").zeros(1, SMALL["hidden"])},
+        ),
+    )[0]
+    state = object()
+    started = time.perf_counter()
+    for _ in range(1000):
+        dsdc_trigger.observe_ai_step(
+            session_id="s", task_id="t", step_id=0, state_version=1,
+            returned=(logits, state), input_state=state,
+        )
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.5, elapsed
+
+
+# -- T0-E: ai_step return semantics (IN_PLACE vs REPLACEMENT) -----------------
+
+
+def _replacement_step(core):
+    """A non-mutating ai_step: computes on a copy and returns a new state."""
+    real = core.ai_step
+
+    def replacement(tokens, state):
+        copied = CoreState(
+            **{**state.__dict__, "tensors": {k: v.clone() for k, v in state.tensors.items()}}
+        )
+        logits, updated = real(tokens, copied)
+        return logits, updated
+
+    return replacement
+
+
+def test_t0e_replacement_core_keeps_its_update_across_turns(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("ANGELA_STATEFUL_CORE", "1")
+    runtime = _runtime(_checkpoint(tmp_path / "core"))
+    core = runtime._loaded_core()
+    replacement = _replacement_step(core)
+    input_versions = []
+
+    def recording(tokens, state):
+        input_versions.append(state.state_version)
+        return replacement(tokens, state)
+
+    monkeypatch.setattr(core, "ai_step", recording)
+    monkeypatch.setattr(core, "state_update_mode", "replacement", raising=False)
+
+    first = runtime.advance("hello", session_id="s1", user_id="u1", now=1000.0)
+    second = runtime.advance("second", session_id="s1", user_id="u1", now=1001.0)
+
+    # The old runtime saved the INPUT state (version 0 here); the fix saves the
+    # returned one. Both facts are asserted, not just the end result.
+    assert input_versions[0] == 0
+    assert first["state_version"] == 1
+    assert first["dsdc_observation"]["returned_state_is_input"] is False
+    assert second["state_version"] >= 2
+    saved = CoreState.load(runtime.state_path_for("s1"))
+    assert saved.state_version == second["state_version"]
+
+
+@pytest.mark.parametrize(
+    "violation",
+    ["none", "wrong_type", "cross_session", "version_back", "wrong_weights", "in_place_violation"],
+)
+def test_t0e_invalid_returned_state_is_refused_and_the_old_state_kept(
+    monkeypatch, tmp_path, violation,
+) -> None:
+    monkeypatch.setenv("ANGELA_STATEFUL_CORE", "1")
+    runtime = _runtime(_checkpoint(tmp_path / "core"))
+    core = runtime._loaded_core()
+    first = runtime.advance("hello", session_id="s1", user_id="u1", now=1000.0)
+    state_path = Path(first["state_path"])
+    before = {p.name: p.read_bytes() for p in state_path.iterdir() if p.is_file()}
+
+    real = core.ai_step
+
+    def violating(tokens, state):
+        logits, updated = real(tokens, state)
+        if violation == "none":
+            return logits, None
+        if violation == "wrong_type":
+            return logits, "not-a-state"
+        if violation == "cross_session":
+            updated.session_id = "other-session"
+        elif violation == "version_back":
+            updated.state_version = 0
+        elif violation == "wrong_weights":
+            updated.weights_hash = "sha256:" + "f" * 64
+        elif violation == "in_place_violation":
+            return logits, CoreState(**{**updated.__dict__, "tensors": dict(updated.tensors)})
+        return logits, updated
+
+    monkeypatch.setattr(core, "ai_step", violating)
+
+    with pytest.raises(CoreStateInvalid):
+        runtime.advance("second", session_id="s1", user_id="u1", now=1001.0)
+    after = {p.name: p.read_bytes() for p in state_path.iterdir() if p.is_file()}
+    assert after == before
