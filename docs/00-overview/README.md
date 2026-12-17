@@ -1,5 +1,7 @@
 # 📚 完整文档索引
 
+> **⚠️ 2025-08-05 舊版索引（SUPERSEDED）**：本檔可能把已歸檔文件當成現行。現行入口請用 `docs/FRAMEWORK_OVERVIEW.md` 與 `docs/STATUS_MATRIX.md`（由 `docs/status_matrix.yaml` 生成）。
+
 ## 🎯 按文档类型分类
 
 ### 📖 核心文档

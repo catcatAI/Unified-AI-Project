@@ -7,7 +7,7 @@
 > only. **Test command**:
 > `python scripts/benchmark_ed3n_garden.py --engine ed3n` **Test command**:
 > `python scripts/benchmark_ed3n_garden.py --engine garden` **Test count**:
-> 5,448 collected (tests/; 6,111 full), 0 errors (re-verified 2026-09-02)
+> 5,448 collected (tests/; 6,111 full), 0 errors (re-verified 2026-09-02；此為歷史值，最新測試數以 docs/STATUS_MATRIX.md 為準)
 
 ---
 

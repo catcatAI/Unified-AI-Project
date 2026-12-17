@@ -19,7 +19,7 @@
 > **Framework positioning**: A modular, extensible framework for building
 > digital life systems with hybrid AI (LLM + SNN + biological simulation).
 > **Codebase**: 667 Python files (~96K lines) in `apps/backend/src/` + 136 JS/TS
-> files across 3 apps + 5,448 tests (tests/; 6,111 full). **Intelligence**:
+> files across 3 apps + 5,448 tests (tests/; 6,111 full；此為 2026-09 歷史值，最新測試數以 docs/STATUS_MATRIX.md 為準). **Intelligence**:
 > Upper bound 6.0/10 (with LLM API), **native deterministic-engine capability
 > strong** (math/physics/chemistry 9.5, knowledge 10, symbolic reasoning 10 —
 > real, high-certainty, scored as capability); **neural SNN's job = learning
