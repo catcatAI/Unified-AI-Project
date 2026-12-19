@@ -30,6 +30,18 @@ All plans live in `docs/06-project-management/plans/`:
 | `COMPREHENSIVE_AUDIT_REPORT.md`        | Full codebase audit (V1-V3)                                                         |
 | `PLAN_REVIEW.md`                       | Cross-plan review                                                                   |
 
+> 註：上表是歷史計畫索引；實際檔案位於
+> `docs/09-archive/auto-archived-2026-08-11/`，不是 `plans/`。
+
+## Model Shell / Continuous State Research
+
+主入口：[MODEL-SHELL-CONTINUOUS-STATE-RESEARCH-PLAN-2026-12-16.md](MODEL-SHELL-CONTINUOUS-STATE-RESEARCH-PLAN-2026-12-16.md)
+（研究方向、術語、實驗設計與停止條件；**proposal，未實作、未驗證**）
+
+- R0 證據盤點：[MODEL-SHELL-R0-EVIDENCE-AUDIT-2026-12-16.md](MODEL-SHELL-R0-EVIDENCE-AUDIT-2026-12-16.md)
+- R1A 結果：[MODEL-SHELL-R1A-REPORT-2026-12-16.md](MODEL-SHELL-R1A-REPORT-2026-12-16.md)
+- R1A2 結果（pilot）：[MODEL-SHELL-R1A2-PILOT-2026-12-16.md](MODEL-SHELL-R1A2-PILOT-2026-12-16.md)
+- SSCE 研究章程：[SSCE_RESEARCH_CHARTER_2026-11-30.md](SSCE_RESEARCH_CHARTER_2026-11-30.md)
 
 ## Development Roadmap (H1-H9)
 
@@ -39,7 +51,7 @@ H-level:
 | Level     | Focus                                                  | Status      | Score Target |
 | --------- | ------------------------------------------------------ | ----------- | :----------: |
 | **H1-H4** | HIGH vulnerability repair + test fixes                 | ✅ Complete |  51% → 55%   |
-| **H5**    | Stub implementation (0 strict stubs left, 8,597 tests) | ✅ Complete |  55% → 62%   |
+| **H5**    | Stub implementation (0 strict stubs left; 8,597 tests = 2026-10-20 snapshot) | ✅ Complete |  55% → 62%   |
 | **H6**    | (Combined into H5/H7)                                  | —           |      —       |
 | **H7**    | Long file refactoring (327 files >200 lines remain)    | 🔴 Active   |  62% → 68%   |
 | **H7.1**  | Core documentation alignment (5 docs)                  | 🔴 Active   |  68% → 72%   |
@@ -68,7 +80,8 @@ H-level:
 
 - **Version**: 7.5.0-dev — all version locations synchronized (enforced by
   `tests/test_version_consistency.py`)
-- **Tests**: 8,597 passed / 112 skipped, 0 failed (full testpaths, 2026-10-20)
+- **Tests**: 8,597 passed / 112 skipped, 0 failed (full testpaths) — **2026-10-20
+  historical snapshot, not current**
 - **HIGH vulnerabilities**: 0 remaining (all repaired in H1-H4)
 - **Modules**: 743 Python files (~211K lines), 0 stub modules
 - **CI**: 7 workflows, `tests/unit/` integrated
@@ -79,7 +92,7 @@ H-level:
 
 | Metric                   | Value                                           |
 | ------------------------ | ----------------------------------------------- |
-| Test count               | 8,597 passed / 112 skipped                      |
+| Test count               | 8,597 passed / 112 skipped (2026-10-20 historical snapshot, not current) |
 | Stub modules             | 0 remaining (0 STUB markers)                    |
 | Empty except blocks      | 0 (remainder are intentional)                   |
 | Files >200 lines         | 327 (target: 50 in H7)                          |

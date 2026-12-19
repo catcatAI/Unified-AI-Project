@@ -64,6 +64,10 @@
 所有歷史計畫 (PHASE_REVIEW1-6, COMPREHENSIVE_AUDIT_V1-V3,
 MASTER_CONSOLIDATED_PLAN 等) 位於 `06-project-management/plans/` 目錄下。
 
+- **[MODEL-SHELL-CONTINUOUS-STATE-RESEARCH-PLAN-2026-12-16.md](06-project-management/MODEL-SHELL-CONTINUOUS-STATE-RESEARCH-PLAN-2026-12-16.md)**
+  — **Model Shell / Continuous State 研究總計畫**（R0 證據盤點、R1A/R1A2
+  結果與 SSCE 章程的入口見 `06-project-management/README.md`）
+
 ### Architecture & Design
 
 - `03-technical-architecture/communication/hsp-specification/` — HSP protocol
