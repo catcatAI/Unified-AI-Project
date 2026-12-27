@@ -3,8 +3,8 @@ Game API routes — REST endpoints wrapping the headless GameEngine.
 
 Unified-frontend integration: exposes the game as switchable components so the
 web-live2d-viewer shell (and any other client) can drive a game session without
-a terminal. The CLI (apps/game-rpg/run_game.py) and this REST surface share the
-same data source (apps/game-rpg/data/game_cards.json); the engine remains
+a terminal. The CLI (``GAME_RPG_ROOT``/run_game.py) and this REST surface share the
+same data source (``GAME_RPG_ROOT``/data/game_cards.json); the engine remains
 headless and never touches the CLI.
 
 Endpoints:
@@ -31,10 +31,11 @@ import logging
 import sys
 import threading
 import uuid
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, HTTPException
+
+from game.game_rpg_path import GameRpgUnavailableError, require_game_rpg_root, resolve_game_rpg_root
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +44,6 @@ router = APIRouter(prefix="/game", tags=["Game"])
 # ---------------------------------------------------------------------------
 # Engine + session management
 # ---------------------------------------------------------------------------
-
-_GAME_ROOT = (
-    Path(__file__).resolve().parent.parent.parent.parent.parent.parent / "apps" / "game-rpg"
-)
-_AXIS_PATH = _GAME_ROOT / "axis_system.py"
 
 _ENGINE = None
 _ENGINE_LOCK = threading.Lock()
@@ -61,8 +57,17 @@ _AXIS_RUNNER: Optional[Any] = None
 _AXIS_RUNNER_LOCK = threading.Lock()
 
 
+def _ensure_game_rpg_available() -> None:
+    """每次端點呼叫前驗證 GAME_RPG_ROOT；缺席時拒絕使用過期快取並回 503。"""
+    try:
+        require_game_rpg_root()
+    except (GameRpgUnavailableError, HTTPException) as err:
+        raise HTTPException(status_code=503, detail=str(err))
+
+
 def _get_engine():
     """Lazily build (and cache) the shared GameEngine."""
+    _ensure_game_rpg_available()
     global _ENGINE
     if _ENGINE is None:
         with _ENGINE_LOCK:
@@ -74,11 +79,12 @@ def _get_engine():
 
 
 def _load_axis_system():
-    """Load axis data from apps/game-rpg/axis_system.py (config-driven, same
+    """Load axis data from ``GAME_RPG_ROOT/axis_system.py`` (config-driven, same
     cross-app data dependency the engine already uses for game_cards.json)."""
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("_game_axis_system", _AXIS_PATH)
+    axis_path = require_game_rpg_root().axis_system_path
+    spec = importlib.util.spec_from_file_location("_game_axis_system", axis_path)
     if spec is None or spec.loader is None:
         return {}
     module = importlib.util.module_from_spec(spec)
@@ -93,15 +99,16 @@ def _load_axis_system():
 def _get_axis_engine() -> Dict[str, Any]:
     """§6.4 萬物皆軸引擎共享例項（只讀狀態來源）。
 
-    game-rpg 根路徑 bootstrap 同 tests/conftest.py 先例（已存在則跳過）；
+    GAME_RPG_ROOT bootstrap（已存在則跳過）；
     僅建 MasterClock+story 群組（真檔 351 卡→FSM 狀態域），**不啟動**
     任何 tick 迴圈——端點只讀、無副作用。
     """
+    _ensure_game_rpg_available()
     global _AXIS_ENGINE
     if _AXIS_ENGINE is None:
         with _AXIS_LOCK:
             if _AXIS_ENGINE is None:
-                root = str(_GAME_ROOT)
+                root = str(require_game_rpg_root().path)
                 if root not in sys.path:
                     sys.path.insert(0, root)
                 # 動態載入（Any 綁定）：engine 套件在 game-rpg 根、
@@ -159,11 +166,12 @@ def _get_axis_runner() -> Any:
     startup() 驗契約；**不自動啟動**執行緒——start 由
     POST /game/engine/start 明確觸發。
     """
+    _ensure_game_rpg_available()
     global _AXIS_RUNNER
     if _AXIS_RUNNER is None:
         with _AXIS_RUNNER_LOCK:
             if _AXIS_RUNNER is None:
-                root = str(_GAME_ROOT)
+                root = str(require_game_rpg_root().path)
                 if root not in sys.path:
                     sys.path.insert(0, root)
                 engine_mod: Any = importlib.import_module("engine")
@@ -229,10 +237,19 @@ def _session_id() -> str:
 
 @router.get("/status")
 def game_status() -> dict:
-    """Engine availability + card count."""
+    """Engine availability + card count（Game-RPG 缺席時明確 degraded）。"""
+    if resolve_game_rpg_root() is None:
+        return {
+            "available": False,
+            "total_cards": 0,
+            "reason": "Game-RPG is unavailable; set GAME_RPG_ROOT",
+        }
     try:
         engine = _get_engine()
         return {"available": True, "total_cards": len(engine.cards), "version": "1.6"}
+    except (GameRpgUnavailableError, HTTPException) as err:
+        logger.warning("Game-RPG unavailable: %s", err)
+        return {"available": False, "total_cards": 0, "reason": str(err)}
     except Exception as err:
         logger.warning("Game engine unavailable: %s", err, exc_info=True)
         return {"available": False, "total_cards": 0}
@@ -247,6 +264,9 @@ def _runner_status_safe() -> dict:
             "master_ticks": snap["master_ticks"],
             "groups": sorted(snap["groups"]),
         }
+    except (GameRpgUnavailableError, HTTPException) as err:
+        logger.warning("Axis runner status unavailable: %s", err)
+        return {"running": False, "master_ticks": 0, "groups": []}
     except Exception as err:
         logger.warning("Axis runner status unavailable: %s", err, exc_info=True)
         return {"running": False, "master_ticks": 0, "groups": []}
@@ -264,6 +284,15 @@ def game_engine_status() -> dict:
             "master_hz": clock.master_hz,
             "master_ticks": clock.master_ticks,
             "groups": [_axis_group_to_dict(g) for g in core["groups"]],
+            "runner": _runner_status_safe(),
+        }
+    except (GameRpgUnavailableError, HTTPException) as err:
+        logger.warning("Axis engine unavailable: %s", err)
+        return {
+            "engine": "axis-v1",
+            "available": False,
+            "master_ticks": 0,
+            "groups": [],
             "runner": _runner_status_safe(),
         }
     except Exception as err:
@@ -285,6 +314,7 @@ def game_engine_status() -> dict:
 @router.post("/engine/start")
 def game_engine_start() -> dict:
     """啟動常駐 tick 迴圈（冪等）；story 群組心跳即時播種。"""
+    _ensure_game_rpg_available()
     try:
         snap = _get_axis_runner().start()
         return {"engine": "axis-v1", "available": True, **snap}
@@ -296,6 +326,7 @@ def game_engine_start() -> dict:
 @router.post("/engine/stop")
 def game_engine_stop() -> dict:
     """停止常駐 tick 迴圈（冪等）；快照 master_ticks 保留最後推進數。"""
+    _ensure_game_rpg_available()
     try:
         snap = _get_axis_runner().stop()
         return {"engine": "axis-v1", "available": True, **snap}
@@ -307,6 +338,7 @@ def game_engine_stop() -> dict:
 @router.get("/engine/snapshot")
 def game_engine_snapshot() -> dict:
     """執行器唯讀快照（running/master_ticks/組 fire/訊號表）；不啟動執行緒。"""
+    _ensure_game_rpg_available()
     try:
         snap = _get_axis_runner().snapshot()
         return {"engine": "axis-v1", "available": True, **snap}
@@ -324,6 +356,7 @@ def game_engine_snapshot() -> dict:
 
 @router.get("/worlds")
 def game_worlds() -> dict:
+    _ensure_game_rpg_available()
     try:
         return {"worlds": _get_engine().get_worlds()}
     except Exception as err:
@@ -333,6 +366,7 @@ def game_worlds() -> dict:
 
 @router.get("/characters")
 def game_characters() -> dict:
+    _ensure_game_rpg_available()
     try:
         return {"characters": _get_engine().get_characters()}
     except Exception as err:
@@ -343,6 +377,7 @@ def game_characters() -> dict:
 @router.get("/cards")
 def game_cards(card_type: Optional[str] = None, limit: int = 200) -> dict:
     """Compact card catalog. Optional card_type filter + limit (default 200)."""
+    _ensure_game_rpg_available()
     try:
         engine = _get_engine()
     except Exception as err:
@@ -372,6 +407,7 @@ def game_cards(card_type: Optional[str] = None, limit: int = 200) -> dict:
 
 @router.get("/axes")
 def game_axes() -> dict:
+    _ensure_game_rpg_available()
     try:
         return dict(_load_axis_system())
     except Exception as err:
@@ -383,10 +419,16 @@ def game_axes() -> dict:
 def game_validate() -> dict:
     """數理化/結構一致性驗證：跑完整卡片集確定性規則（卡片數以
     report.total_cards 動態回傳），回報硬錯誤（errors）與軟警告（warnings）。"""
+    _ensure_game_rpg_available()
     try:
         from game.card_validator import load_report
 
         report = load_report()
+        if not report.available:
+            raise GameRpgUnavailableError(report.reason or "Game-RPG is unavailable")
+    except (GameRpgUnavailableError, HTTPException) as err:
+        logger.warning("Game card validation unavailable: %s", err)
+        raise HTTPException(status_code=503, detail=str(err))
     except Exception as err:
         logger.warning("Game card validation unavailable: %s", err, exc_info=True)
         raise HTTPException(status_code=503, detail=f"Card validation unavailable: {err}")
@@ -413,6 +455,7 @@ def game_session_new(
     scene_card_id: str = Body("S15", embed=True),
 ) -> dict:
     """Start a new session and return its initial state."""
+    _ensure_game_rpg_available()
     with _SESSION_LOCK:
         if len(_SESSIONS) >= _SESSION_MAX:
             # Evict oldest (dict preserves insertion order) to bound memory.
@@ -421,6 +464,10 @@ def game_session_new(
     try:
         engine = _get_engine()
         state = engine.new_game(pc_card_id=pc_card_id, scene_card_id=scene_card_id)
+    except HTTPException:
+        raise
+    except (GameRpgUnavailableError, HTTPException) as err:
+        raise HTTPException(status_code=503, detail=str(err))
     except Exception as err:
         logger.warning("Game session init failed: %s", err, exc_info=True)
         raise HTTPException(status_code=400, detail=f"Cannot start game: {err}")
@@ -431,6 +478,7 @@ def game_session_new(
 
 @router.get("/sessions/{sid}")
 def game_session_state(sid: str) -> dict:
+    _ensure_game_rpg_available()
     engine = _SESSIONS.get(sid)
     if engine is None:
         raise HTTPException(status_code=404, detail=f"Session {sid} not found")
@@ -442,11 +490,14 @@ def game_session_state(sid: str) -> dict:
 
 @router.post("/sessions/{sid}/action")
 def game_session_action(sid: str, text: str = Body("", embed=True)) -> dict:
+    _ensure_game_rpg_available()
     engine = _SESSIONS.get(sid)
     if engine is None:
         raise HTTPException(status_code=404, detail=f"Session {sid} not found")
     try:
         state = engine.process_input(text or "")
+    except HTTPException:
+        raise
     except Exception as err:
         logger.warning("Game action failed: %s", err, exc_info=True)
         raise HTTPException(status_code=400, detail=str(err))
@@ -455,6 +506,7 @@ def game_session_action(sid: str, text: str = Body("", embed=True)) -> dict:
 
 @router.delete("/sessions/{sid}")
 def game_session_end(sid: str) -> dict:
+    _ensure_game_rpg_available()
     with _SESSION_LOCK:
         if _SESSIONS.pop(sid, None) is None:
             raise HTTPException(status_code=404, detail=f"Session {sid} not found")

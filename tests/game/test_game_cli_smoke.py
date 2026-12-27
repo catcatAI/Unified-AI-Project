@@ -1,20 +1,17 @@
-"""game-rpg CLI 端到端冒煙：echo 指令序列餵 run_game.py 進程，斷言輸出關鍵幀。
+"""game-rpg CLI 端到端整合冒煙：echo 指令序列餵 run_game.py 進程，斷言輸出關鍵幀。
 
-計畫 §七 顯示/交互驗證矩陣「game-rpg CLI」行的自動化驗收：
-「自動化：echo 指令序列餵 run_game.py 進程，斷言輸出關鍵幀」。
+路徑經單一 GAME_RPG_ROOT resolver（game.game_rpg_path）；缺席時 skip 而非
+讀寫 Unified 內部舊路徑。執行於 tmp_path 隔離複本，絕不讀寫真實
+data/save_game.json 或 data/world_clock.json。
 """
 
 import os
+import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-RUN_GAME = REPO_ROOT / "apps" / "game-rpg" / "run_game.py"
-CLOCK_FILE = REPO_ROOT / "apps" / "game-rpg" / "data" / "world_clock.json"
-SAVE_FILE = REPO_ROOT / "apps" / "game-rpg" / "data" / "save_game.json"
+from game.game_rpg_path import resolve_game_rpg_root
 
 COMMAND_SEQUENCE = "\n".join(["", "", "1", "6", "q", "n"]) + "\n"
 
@@ -31,25 +28,28 @@ KEY_FRAMES = (
 
 
 @pytest.fixture()
-def preserve_runtime_state():
-    snapshots = {p: (p.read_bytes() if p.exists() else None) for p in (CLOCK_FILE, SAVE_FILE)}
-    yield
-    for path, data in snapshots.items():
-        if data is None:
-            path.unlink(missing_ok=True)
-        else:
-            path.write_bytes(data)
+def isolated_game(tmp_path):
+    root = resolve_game_rpg_root()
+    if root is None:
+        pytest.skip("Game-RPG unavailable; set GAME_RPG_ROOT")
+    target = tmp_path / "game-rpg"
+    shutil.copytree(
+        root.path,
+        target,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"),
+    )
+    return target
 
 
-def test_run_game_echo_sequence_key_frames(preserve_runtime_state):
+def test_run_game_echo_sequence_key_frames(isolated_game):
     proc = subprocess.run(
-        [sys.executable, str(RUN_GAME)],
+        [sys.executable, str(isolated_game / "run_game.py")],
         input=COMMAND_SEQUENCE,
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        cwd=str(REPO_ROOT),
+        cwd=str(isolated_game),
         timeout=90,
         env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
     )

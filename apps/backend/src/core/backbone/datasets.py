@@ -15,6 +15,8 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
+from game.game_rpg_path import resolve_game_rpg_root
+
 logger = logging.getLogger(__name__)
 
 # 錨定 repo 根（2026-10-19 稽核：相對路徑預設值從 apps/backend cwd 跑必炸）
@@ -139,7 +141,7 @@ def load_json_records(
 ) -> List[Dict[str, Any]]:
     """載入 JSON 檔並正規化為 [{key, text, meta}] records。
 
-    遊戲卡片 JSON（`apps/game-rpg/data/game_cards.json`）預設 key 為
+    遊戲卡片 JSON（``GAME_RPG_ROOT`` 指向的 ``data/game_cards.json``）預設 key 為
     ``cards``，每張卡以 ``card_id`` 為 id、``name``/``description`` 為
     可檢索文字。
     """
@@ -177,12 +179,29 @@ def load_json_records(
 def register_game_cards(
     registry: DatasetRegistry,
     *,
-    path: str = str(_REPO_ROOT / "apps/game-rpg/data/game_cards.json"),
+    path: Optional[str] = None,
     name: str = "game_cards",
 ) -> Dataset:
-    """註冊遊戲卡片資料集（§5 指定）。回傳註冊的 Dataset。"""
-    loader = lambda: load_json_records(path)
-    return registry.register_loader(name, loader, path=path, metadata={"source": "game-rpg"})
+    """註冊遊戲卡片資料集（§5 指定）；路徑經 GAME_RPG_ROOT resolver。
+
+    缺席時註冊可用但空的 loader，並在 metadata 標記 ``available=False``，
+    不對外暴露錯誤的 repo-relative 路徑。
+    """
+    root = resolve_game_rpg_root()
+    if path is None:
+        resolved_path = str(root.cards_path) if root is not None else None
+    else:
+        resolved_path = path
+    available = root is not None or (
+        resolved_path is not None and Path(resolved_path).is_file()
+    )
+    metadata = {
+        "source": "game-rpg",
+        "available": available,
+        "reason": "" if available else "Game-RPG is unavailable; set GAME_RPG_ROOT",
+    }
+    loader = (lambda: load_json_records(resolved_path)) if resolved_path is not None else (lambda: [])
+    return registry.register_loader(name, loader, path=resolved_path, metadata=metadata)
 
 
 __all__ = ["Dataset", "DatasetRegistry", "load_json_records", "register_game_cards"]

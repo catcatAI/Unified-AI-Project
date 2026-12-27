@@ -11,7 +11,7 @@
 
 """遊戲卡片數理化/結構一致性驗證。
 
-針對 `apps/game-rpg/data/game_cards.json`（351 張）檢查「不符邏輯、不合常理、
+針對 `GAME_RPG_ROOT/data/game_cards.json`（351 張）檢查「不符邏輯、不合常理、
 數理化學」層面的確定性錯誤：
 
 - 卡 ID 唯一性（重複 = 遊戲邏輯衝突）。
@@ -33,9 +33,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-DEFAULT_CARDS_PATH = (
-    Path(__file__).resolve().parents[4] / "apps" / "game-rpg" / "data" / "game_cards.json"
-)
+from .game_rpg_path import GameRpgUnavailableError, get_cards_path, require_game_rpg_root
+
+# 經單一 GAME_RPG_ROOT resolver；缺席時 None（不 import 崩潰）
+DEFAULT_CARDS_PATH = get_cards_path()
 
 
 @dataclass
@@ -56,6 +57,8 @@ class ValidationReport:
     total_issues: int = 0
     errors: int = 0
     warnings: int = 0
+    available: bool = True
+    reason: str = ""
     issues: List[CardIssue] = field(default_factory=list)
 
     def add(self, issue: CardIssue) -> None:
@@ -88,18 +91,32 @@ def _is_numeric_str(v: Any) -> bool:
 class GameCardValidator:
     """遊戲卡片一致性驗證器（唯讀）。"""
 
-    def __init__(self, cards_path: Path = DEFAULT_CARDS_PATH) -> None:
-        self.path = Path(cards_path)
+    def __init__(self, cards_path: Path | None = None) -> None:
+        self.path: Path | None = None
+        self.available = True
+        self.reason = ""
         self.cards: List[Dict[str, Any]] = []
-        self._load()
+        self._load(cards_path)
 
-    def _load(self) -> None:
+    def _load(self, cards_path: Path | None = None) -> None:
+        if cards_path is None:
+            try:
+                cards_path = require_game_rpg_root().cards_path
+            except GameRpgUnavailableError as exc:
+                self.available = False
+                self.reason = str(exc)
+                return
+        self.path = Path(cards_path)
         with open(self.path, "r", encoding="utf-8") as f:
             data = json.load(f)
         self.cards = data.get("cards", [])
 
     def validate(self) -> ValidationReport:
-        report = ValidationReport(total_cards=len(self.cards))
+        report = ValidationReport(
+            total_cards=len(self.cards), available=self.available, reason=self.reason
+        )
+        if not self.available:
+            return report
         seen: Dict[str, int] = {}
         for card in self.cards:
             cid = card.get("card_id", "")
@@ -292,6 +309,6 @@ class GameCardValidator:
             )
 
 
-def load_report(cards_path: Path = DEFAULT_CARDS_PATH) -> ValidationReport:
-    """載入卡片並回報驗證結果（供 CLI / 測試 / 前端使用）。"""
+def load_report(cards_path: Path | None = None) -> ValidationReport:
+    """載入卡片並回報驗證結果（供 CLI / 測試 / 前端使用）；缺席時回 unavailable report。"""
     return GameCardValidator(cards_path).validate()

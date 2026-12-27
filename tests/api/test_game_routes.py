@@ -361,3 +361,125 @@ class TestAxisEngineRunnerM8:
             with pytest.raises(HTTPException) as exc:
                 game_routes.game_engine_start()
         assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+class TestGameRpgRootAdapter:
+    """單一 GAME_RPG_ROOT resolver：缺席明確降級、在線維持既有 API shape。"""
+
+    @staticmethod
+    def _game_rpg_root() -> Path:
+        return Path(__file__).resolve().parents[2].parent / "遊戲BOX" / "Game-RPG"
+
+    async def test_absent_routes_degrade_explicitly(self, monkeypatch, tmp_path):
+        from fastapi import HTTPException
+        from game import game_rpg_path
+        from game.card_validator import load_report
+        from core.backbone.datasets import DatasetRegistry, register_game_cards
+        from api.routes import game_routes
+
+        monkeypatch.setenv(game_rpg_path.ENV_VAR, str(tmp_path / "missing-game-rpg"))
+        assert game_rpg_path.resolve_game_rpg_root() is None
+        with pytest.raises(game_rpg_path.GameRpgUnavailableError):
+            game_rpg_path.require_game_rpg_root()
+
+        # import router 不崩；status / engine status 明確 unavailable
+        from api import router as main_router
+
+        assert main_router.router is not None
+        status = game_routes.game_status()
+        assert status["available"] is False
+        assert status["total_cards"] == 0
+        assert status["reason"]
+        engine_status = game_routes.game_engine_status()
+        assert engine_status["available"] is False
+        assert engine_status["groups"] == []
+
+        report = load_report()
+        assert report.available is False
+        assert report.total_cards == 0
+        assert report.reason
+        ds = register_game_cards(DatasetRegistry())
+        assert ds.metadata["available"] is False
+        assert ds.ensure_loaded() == []
+
+        # 所有資料/會話端點缺席時 503（不回傳假空資料、不丟 ImportError/500）
+        calls = [
+            lambda: game_routes.game_worlds(),
+            lambda: game_routes.game_characters(),
+            lambda: game_routes.game_cards(),
+            lambda: game_routes.game_axes(),
+            lambda: game_routes.game_validate(),
+            lambda: game_routes.game_session_new(),
+            lambda: game_routes.game_session_state("any"),
+            lambda: game_routes.game_session_action("any", "3"),
+            lambda: game_routes.game_session_end("any"),
+            lambda: game_routes.game_engine_start(),
+            lambda: game_routes.game_engine_stop(),
+        ]
+        for call in calls:
+            with pytest.raises(HTTPException) as exc:
+                call()
+            assert exc.value.status_code == 503
+
+    @pytest.mark.parametrize("value", ["", "   "])
+    async def test_empty_env_explicitly_disables_integration(self, monkeypatch, value):
+        """GAME_RPG_ROOT 存在但空白 = 明確關閉整合，不回退 sibling auto-discovery。"""
+        from fastapi import HTTPException
+        from game import game_rpg_path
+        from api.routes import game_routes
+
+        monkeypatch.setenv(game_rpg_path.ENV_VAR, value)
+        assert game_rpg_path.resolve_game_rpg_root() is None
+        with pytest.raises(game_rpg_path.GameRpgUnavailableError):
+            game_rpg_path.require_game_rpg_root()
+        assert game_routes.game_status()["available"] is False
+        with pytest.raises(HTTPException) as exc:
+            game_routes.game_worlds()
+        assert exc.value.status_code == 503
+
+    async def test_unset_env_uses_sibling_auto_discovery(self, monkeypatch):
+        from game import game_rpg_path
+
+        monkeypatch.delenv(game_rpg_path.ENV_VAR, raising=False)
+        root = game_rpg_path.require_game_rpg_root()
+        assert root.source == "sibling"
+        assert root.cards_path.is_file()
+
+    async def test_present_routes_keep_existing_shape(self, monkeypatch):
+        from game import game_rpg_path
+        from game.card_validator import load_report
+        from core.backbone.datasets import DatasetRegistry, register_game_cards
+        from api.routes import game_routes
+
+        root = self._game_rpg_root()
+        monkeypatch.setenv(game_rpg_path.ENV_VAR, str(root))
+        resolved = game_rpg_path.require_game_rpg_root()
+        assert resolved.path == root.resolve()
+        assert resolved.source == "env"
+
+        status = game_routes.game_status()
+        assert status["available"] is True
+        assert status["total_cards"] > 0
+        assert status["version"] == "1.6"
+        assert len(game_routes.game_worlds()["worlds"]) >= 1
+        assert len(game_routes.game_characters()["characters"]) >= 1
+        assert game_routes.game_cards()["total"] > 0
+        assert "物種" in game_routes.game_axes()["axes"]
+        assert game_routes.game_validate()["total_cards"] > 0
+        assert game_routes.game_engine_status()["available"] is True
+
+        report = load_report()
+        assert report.available is True
+        assert report.total_cards > 0
+        ds = register_game_cards(DatasetRegistry())
+        assert ds.metadata["available"] is True
+        assert len(ds.ensure_loaded()) > 0
+
+        game_routes._SESSIONS.clear()
+        sid = game_routes.game_session_new()["session_id"]
+        try:
+            assert game_routes.game_session_state(sid)["state"]["turn"] == 0
+            assert game_routes.game_session_action(sid, "3")["state"]["turn"] == 1
+        finally:
+            game_routes.game_session_end(sid)

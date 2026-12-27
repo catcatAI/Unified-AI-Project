@@ -68,8 +68,9 @@ pip install -e "apps/backend[tui]"   # Install TUI dependencies (textual + rich)
 # Textual TUI (apps/backend/src/game)
 cd apps/backend && python -m src.game.app
 
-# CLI RPG (apps/game-rpg)
-python apps/game-rpg/run_game.py
+# CLI RPG (standalone sibling project ../遊戲BOX/Game-RPG)
+export GAME_RPG_ROOT=../遊戲BOX/Game-RPG
+python "$GAME_RPG_ROOT/run_game.py"
 ```
 
 **Prerequisites**: Python 3.10+, Node.js 16+, Ollama (LLM backend).

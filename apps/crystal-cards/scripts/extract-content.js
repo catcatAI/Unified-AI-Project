@@ -5,7 +5,7 @@
  */
 const fs = require('fs')
 
-const gc = JSON.parse(fs.readFileSync('../game-rpg/data/game_cards.json', 'utf8'))
+const gc = require('./_game_cards')()
 const cards = gc.cards || []
 
 // Already in game

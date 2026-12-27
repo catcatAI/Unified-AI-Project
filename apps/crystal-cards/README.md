@@ -74,10 +74,24 @@ apps/crystal-cards/
 ## Content Source
 
 All game content (locations, characters, items, enemies, dialogues) is extracted
-from:
+from the standalone Game-RPG project (`../遊戲BOX/Game-RPG` relative to the
+Unified repo root when repos are siblings):
 
-- `apps/game-rpg/game_data.py` — NPC generation, item catalogs, world settings
-- `apps/game-rpg/game.py` — Story scenes, choices, skill checks
+- `game_data.py` — NPC generation, item catalogs, world settings
+- `game.py` — Story scenes, choices, skill checks
+- `data/game_cards.json` — authoritative card deck (single source; never copied)
+
+The content generation scripts in `scripts/` load that deck through
+`scripts/_game_cards.js` using `process.env.GAME_RPG_ROOT` (directory containing
+`data/game_cards.json`); unset or invalid env fails with an explicit error:
+
+```bash
+# 從 Unified repo root：
+GAME_RPG_ROOT=../遊戲BOX/Game-RPG node apps/crystal-cards/scripts/extract-content.js
+# 從 apps/crystal-cards（腳本讀取 ./game-data/cards.js）：
+GAME_RPG_ROOT=../../../遊戲BOX/Game-RPG node scripts/extract-content.js
+```
+
 - Angela AI project world setting (W01-W04 world lines, 迴廊, etc.)
 
 ## Credits

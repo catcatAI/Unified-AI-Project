@@ -94,7 +94,7 @@ class TestJsonLoader:
         assert records[1]["meta"]["extra"] == 1
 
     def test_missing_file_returns_empty(self):
-        assert load_json_records("apps/game-rpg/data/does_not_exist.json") == []
+        assert load_json_records("does_not_exist_game_rpg_cards.json") == []
 
     def test_bad_json_returns_empty(self, tmp_path):
         path = tmp_path / "bad.json"
@@ -157,6 +157,12 @@ class TestRealGameCards:
         #  enabled/data_path 兩個有消費者的鍵，見 P1-5）
         from core.system.config.tiered_loader import get_config
 
+        from game.game_rpg_path import ENV_VAR, resolve_game_rpg_root
+
         cfg = (get_config("system/game") or {}).get("game") or {}
-        assert cfg.get("data_path") == "apps/game-rpg/data/game_cards.json"
+        data_path = cfg.get("data_path")
+        assert data_path == "${%s}/data/game_cards.json" % ENV_VAR
+        root = resolve_game_rpg_root()
+        if root is not None:
+            assert data_path.replace("${%s}" % ENV_VAR, str(root.path)) == str(root.cards_path)
         assert cfg.get("enabled") is True

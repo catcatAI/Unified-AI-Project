@@ -1,17 +1,29 @@
 # Crystal Cards — 資料來源對照表
 
-> 最後更新：2026-08-31目的：追蹤每筆遊戲內容的來源、整合狀態、和遺漏
+> 最後更新：2026-12-25；目的：追蹤每筆遊戲內容的來源、整合狀態、和遺漏
+>
+> 現行唯一來源為獨立專案 `../遊戲BOX/Game-RPG`（以 Unified repo root 為 cwd；
+> 由 `GAME_RPG_ROOT` env 指向）。下表路徑從本檔案所在 `apps/crystal-cards/game-data/`
+> 出發，故為 `../../../../遊戲BOX/Game-RPG/...`（等同 `GAME_RPG_ROOT/...`；
+> 舊的 `../../../` 少一層，無法解析）；單一 `data/game_cards.json` 為權威卡片檔，
+> 不保留第二套複本。
+>
+> ⚠️ **衍生快照／資料分岔風險**：`apps/crystal-cards/game-data/cards.js` 中的
+> `rpgEnemies.gold`（22 筆）、`res_gold` 及 `game-data/*.md` 為歷史衍生快照，
+> 不是權威資料；只由 `apps/crystal-cards/scripts/*.js` 在明確執行時重新生成，
+> 與 Game-RPG 現行 `sim_systems.py` 的敵人／金幣／卡片數值可能已分岔，
+> 切勿反向覆寫 Game-RPG。
 
 ---
 
 ## 資料來源一覽
 
-| #   | 來源                     | 路徑                                      | 內容                                                             | 數量     |
-| --- | ------------------------ | ----------------------------------------- | ---------------------------------------------------------------- | -------- |
-| A   | **game_cards.json**      | `apps/game-rpg/data/game_cards.json`      | 角色卡、場景卡、國家卡、組織卡、技能卡、事件卡、規則卡、世界觀卡 | 100 張   |
-| B   | **sim_systems.py**       | `apps/game-rpg/sim_systems.py`            | 物品、敵人、配方、地圖、NPC 時間表                               | ~200 項  |
-| C   | **game_supplement.json** | `apps/game-rpg/data/game_supplement.json` | 藥草、艦娘裝備、動物素材、元素裝備                               | ~160 項  |
-| D   | **Google Drive txt**     | `apps/game-rpg/data/gdrive_export/`       | 原始卡片文本、設定集、小說                                       | 122 檔案 |
+| #   | 來源                     | 路徑                                       | 內容                                                             | 數量     |
+| --- | ------------------------ | ------------------------------------------ | ---------------------------------------------------------------- | -------- |
+| A   | **game_cards.json**      | `../../../../遊戲BOX/Game-RPG/data/game_cards.json`      | 角色卡、場景卡、國家卡、組織卡、技能卡、事件卡、規則卡、世界觀卡 | 351 張   |
+| B   | **sim_systems.py**       | `../../../../遊戲BOX/Game-RPG/sim_systems.py`            | 物品、敵人、配方、地圖、NPC 時間表                               | ~200 項  |
+| C   | **game_supplement.json** | `../../../../遊戲BOX/Game-RPG/data/game_supplement.json` | 藥草、艦娘裝備、動物素材、元素裝備                               | ~160 項  |
+| D   | **Google Drive txt**     | （已不存在於遷移後 `Game-RPG/data/gdrive_export/`）      | 歷史原始卡片文本、設定集、小說（僅 provenance）                  | 122 檔案 |
 
 ---
 

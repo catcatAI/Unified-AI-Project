@@ -5,7 +5,7 @@
 """座標軸統一 registry（主幹線後續計畫 §3）。
 
 將「後端核心軸」（core/state/axis.py 等 4 檔）與「遊戲軸譜」
-（apps/game-rpg/axis_system.py）以同一介面註冊/讀取，但不重寫
+（外部 Game-RPG root 的 axis_system.py，由 GAME_RPG_ROOT 解析）以同一介面註冊/讀取，但不重寫
 各自的軸語意——本 registry 只作**讀取層**。
 """
 

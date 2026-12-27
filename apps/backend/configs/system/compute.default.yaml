@@ -126,7 +126,7 @@ compute:
     use_feat: true # set false to save 65.5MB on pure-text
     use_delta: true
 
-  # Game (apps/game-rpg) integration
+  # Game (GAME_RPG_ROOT external project) integration
   # Controls whether the CLI game mounts its free-matrix / card dictionary /
   # axis registry into the backbone. Pure-IO, no heavy compute — kept "on".
   game:

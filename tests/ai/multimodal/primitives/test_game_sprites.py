@@ -7,7 +7,7 @@
 覆蓋計畫 §5.2 驗收：(1) 軸位→特徵契約（計畫例：物種 C→獸形、義體 C4→金屬高光）；
 (2) 三圖層輸出 32×32/64×64 尺寸/色深斷言；(3) 16×16 四地形 tile；
 (4) atlas 與 JSON 幀表一致性（邊界/不重疊/裁切等於原幀）；
-(5) 與 apps/game-rpg/axis_system.py 軸位表的跨檔同步鎖定（防鏡像漂移）。
+(5) 與外部 Game-RPG root 的 axis_system.py 軸位表的跨檔同步鎖定（防鏡像漂移）。
 """
 
 import importlib.util
@@ -38,8 +38,7 @@ from ai.multimodal.primitives.game_sprites import (
 )
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[4]
-AXIS_SYSTEM_PATH = ROOT / "apps" / "game-rpg" / "axis_system.py"
+from game.game_rpg_path import resolve_game_rpg_root
 
 VALID_CODES = [
     ("物種", "N-H-P"),
@@ -58,9 +57,13 @@ def _max_alpha(img: Image.Image) -> int:
 
 @pytest.fixture(scope="module")
 def axis_system():
-    """載入 game-rpg axis_system（跨檔同步鎖定的比對基準）。"""
-    assert AXIS_SYSTEM_PATH.is_file(), f"missing {AXIS_SYSTEM_PATH}"
-    spec = importlib.util.spec_from_file_location("_axis_system_under_test", AXIS_SYSTEM_PATH)
+    """載入 game-rpg axis_system（跨檔同步鎖定的比對基準）；缺席時只 skip 此 fixture。"""
+    root = resolve_game_rpg_root()
+    if root is None:
+        pytest.skip("Game-RPG unavailable; set GAME_RPG_ROOT")
+    axis_path = root.axis_system_path
+    assert axis_path.is_file(), f"missing {axis_path}"
+    spec = importlib.util.spec_from_file_location("_axis_system_under_test", axis_path)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)

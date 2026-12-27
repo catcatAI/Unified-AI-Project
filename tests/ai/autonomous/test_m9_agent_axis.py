@@ -10,12 +10,27 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
-_GAME_ROOT = Path(__file__).resolve().parents[3] / "apps" / "game-rpg"
-if str(_GAME_ROOT) not in sys.path:
-    sys.path.insert(0, str(_GAME_ROOT))
+import pytest
+from game.game_rpg_path import resolve_game_rpg_root
+
+
+@pytest.fixture()
+def game_rpg_on_path():
+    """經單一 GAME_RPG_ROOT resolver 讓 engine 套件可被 import；缺席時 skip。"""
+    root = resolve_game_rpg_root()
+    if root is None:
+        pytest.skip("Game-RPG unavailable; set GAME_RPG_ROOT")
+    root_str = str(root.path)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+        try:
+            yield
+        finally:
+            sys.path.remove(root_str)
+    else:
+        yield
 
 
 def _skill_ctx(skill, params=None, priority=1.0, triggers=None):
@@ -30,6 +45,7 @@ def _skill_ctx(skill, params=None, priority=1.0, triggers=None):
     )
 
 
+@pytest.mark.usefixtures("game_rpg_on_path")
 class TestActionStatesSync:
     def test_action_states_match_skillid(self):
         from ai.multimodal.game_structs import SkillID
@@ -38,6 +54,7 @@ class TestActionStatesSync:
         assert ACTION_STATES == ("idle",) + tuple(s.value for s in SkillID)
 
 
+@pytest.mark.usefixtures("game_rpg_on_path")
 class TestQueueSkillWritesAxes:
     def test_move_intent_written_on_gateway_accept(self):
         from ai.autonomous.angela_agent import AngelaAutonomousAgent
@@ -83,3 +100,13 @@ class TestQueueSkillWritesAxes:
 
         monkeypatch.setattr(agent, "_agent_writer", boom)
         assert agent.get_agent_axis_snapshot() == {}
+
+
+def test_snapshot_degrades_when_game_rpg_absent(monkeypatch, tmp_path):
+    from ai.autonomous.angela_agent import AngelaAutonomousAgent
+    from game import game_rpg_path
+
+    monkeypatch.setenv(game_rpg_path.ENV_VAR, str(tmp_path / "missing-game-rpg"))
+    agent = AngelaAutonomousAgent()
+    assert agent._agent_writer() is None
+    assert agent.get_agent_axis_snapshot() == {}

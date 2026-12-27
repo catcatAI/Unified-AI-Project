@@ -2,7 +2,7 @@
 const fs = require('fs')
 
 const content = fs.readFileSync('game-data/cards.js', 'utf8')
-const gc = JSON.parse(fs.readFileSync('../game-rpg/data/game_cards.json', 'utf8'))
+const gc = require('./_game_cards')()
 const stories = gc.cards.filter((c) => c.card_type === '劇情節點卡')
 
 const esc = (s) =>

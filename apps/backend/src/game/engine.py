@@ -7,6 +7,7 @@ import random
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from .game_rpg_path import get_cards_path, require_game_rpg_root
 from .i18n import I18n
 from .models import Character, GameState, Message, Scene
 from .npc import NPC, create_npcs_for_scene
@@ -20,10 +21,10 @@ from .token_effects import (
     get_token_descriptions,
 )
 
-DATA_DIR = (
-    Path(__file__).resolve().parent.parent.parent.parent.parent / "apps" / "game-rpg" / "data"
-)
-CARDS_PATH = DATA_DIR / "game_cards.json"
+# 經單一 GAME_RPG_ROOT resolver 解析；缺席時為 None（不 import 崩潰）
+_DATA_DIR = get_cards_path()
+DATA_DIR = _DATA_DIR.parent if _DATA_DIR is not None else None
+CARDS_PATH = _DATA_DIR
 
 WORLDS: Dict[str, Dict[str, Any]] = {
     "W01": {
@@ -68,7 +69,10 @@ NPC_LINES = {
 }
 
 
-def load_cards(path: Path = CARDS_PATH) -> dict:
+def load_cards(path: Path | None = None) -> dict:
+    """載入卡片；預設路徑經 GAME_RPG_ROOT resolver，缺席時拋明確 unavailable。"""
+    if path is None:
+        path = require_game_rpg_root().cards_path
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
         # 損毀的合法 JSON 非 dict 會污染呼叫方（同 task 備援 R15 模式）。
@@ -108,7 +112,7 @@ def get_playable_characters(cards: list[dict]) -> list[dict]:
 class GameEngine:
     """Core game loop — integrates all systems."""
 
-    def __init__(self, cards_path: Path = CARDS_PATH):
+    def __init__(self, cards_path: Path | None = None):
         data = load_cards(cards_path)
         self.cards: list[dict] = data.get("cards", [])
         self.token_by_category: dict[str, int] = data.get("token_by_category", {})

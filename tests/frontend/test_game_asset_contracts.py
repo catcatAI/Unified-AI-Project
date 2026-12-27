@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from game.game_rpg_path import resolve_game_rpg_root
 
 ROOT = Path(__file__).resolve().parents[2]
 GLB_PATH = ROOT / "models" / "angela_clay" / "angela_clay.glb"
 RENDER_DIR = ROOT / "models" / "angela_clay" / "render"
-GAME_CARDS = ROOT / "apps" / "game-rpg" / "data" / "game_cards.json"
 
 JSON_CHUNK = 0x4E4F534A
 BIN_CHUNK = 0x004E4942
@@ -120,8 +120,12 @@ class TestGameCardsContract:
 
     @pytest.fixture()
     def data(self):
-        assert GAME_CARDS.is_file()
-        with open(GAME_CARDS, encoding="utf-8") as f:
+        root = resolve_game_rpg_root()
+        if root is None:
+            pytest.skip("Game-RPG unavailable; set GAME_RPG_ROOT")
+        cards_path = root.cards_path
+        assert cards_path.is_file()
+        with open(cards_path, encoding="utf-8") as f:
             return json.load(f)
 
     def test_top_level_totals_self_consistent(self, data):

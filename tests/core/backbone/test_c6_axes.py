@@ -8,14 +8,14 @@
 - AxesRegistry 註冊單軸（positions / dimensions 兩種形式）。
 - 三層巢狀軸譜（遊戲 AXIS_SYSTEMS：譜系→軸→位置）正確建子 registry。
 - backbone.register_axes_registry / axes_registry / axes_registries 存取。
-- 遊戲軸譜（apps/game-rpg/axis_system.py）可直接註冊進 registry。
+- 外部 Game-RPG root 的軸譜（axis_system.py，經 GAME_RPG_ROOT resolver）可直接註冊進 registry。
 """
 
 import pytest
 from core.backbone import get_backbone, reset_backbone
 from core.backbone.axes import AxesRegistry, AxisDefinition, get_axes_registry
 
-# 對應 apps/game-rpg/axis_system.py AXIS_SYSTEMS 子集
+# 對應外部 Game-RPG root axis_system.py AXIS_SYSTEMS 子集
 SAMPLE_GAME_AXES = {
     "物種": {
         "原種距離": {"N": "近原種", "S": "標準種", "F": "遠原種"},
@@ -123,7 +123,10 @@ class TestRealGameAxes:
         # 實際載入遊戲軸譜，確認全部都能註冊
         import sys
 
-        sys.path.insert(0, "apps/game-rpg")
+        from game.game_rpg_path import require_game_rpg_root
+
+        root = str(require_game_rpg_root().path)
+        sys.path.insert(0, root)
         try:
             import axis_system
 

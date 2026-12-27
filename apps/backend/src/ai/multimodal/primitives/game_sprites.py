@@ -18,7 +18,7 @@ PNG atlas + JSON 幀表，另提供 16×16 地形 tile（毒氣區/走廊/湖/�
 
 混色/去色/水藍等基礎語意承襲同家族 ``game_materials.py``。
 
-本模組**不** import `apps/game-rpg`（後端不依賴 CLI 套件）：
+本模組**不** import 外部 Game-RPG 專案（後端不依賴 CLI 套件）：
 ``AXIS_POSITIONS`` 是軸位表的**視覺契約鏡像**，
 `tests/ai/multimodal/primitives/test_game_sprites.py::TestSyncWithAxisSystem`
 以 importlib 讀入 `axis_system.py` 做逐鍵同步鎖定，任何一側漂移即紅。

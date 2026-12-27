@@ -1,14 +1,15 @@
 # =============================================================================
-# Game Configuration (apps/game-rpg integration)
+# Game Configuration (GAME_RPG_ROOT integration)
 # Loaded via tiered_loader get_config("system/game").
 # ANGELA-MATRIX: [L2] [β] [C] [L1]
 # =============================================================================
 #
 # Two honoured keys only:
-#   - enabled     : backbone_bridge gate (apps/game-rpg/backbone_bridge.py
+#   - enabled     : backbone_bridge gate (GAME_RPG_ROOT/backbone_bridge.py
 #                   _game_config_enabled; missing config => False, conservative)
-#   - data_path   : authoritative deck path, asserted equal to the dataset
-#                   location by tests/core/backbone/test_c6_datasets.py
+#   - data_path   : authoritative deck path template resolved via the single
+#                   GAME_RPG_ROOT resolver (game.game_rpg_path); asserted by
+#                   tests/core/backbone/test_c6_datasets.py
 #
 # History: seven aspirational keys (mount_card_dictionary / mount_free_matrix /
 # mount_axes / max_cards / dictionary_modality / axis_registry_name /
@@ -20,4 +21,4 @@
 
 game:
   enabled: true
-  data_path: "apps/game-rpg/data/game_cards.json"
+  data_path: "${GAME_RPG_ROOT}/data/game_cards.json"

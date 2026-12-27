@@ -1299,20 +1299,21 @@ class AngelaAutonomousAgent:
     def _agent_writer(self) -> Any:
         """agent 軸群組寫入器（懶建例項）。
 
-        engine 套件在 game-rpg 根、不在後端 import 路徑——同 game_routes
+        engine 套件在 GAME_RPG_ROOT 根、不在後端 import 路徑——同 game_routes
         M5/M8 bootstrap 先例（已存在則跳過）；動態 importlib 解析、不靜態
         綁定（R85 跨檔 mock 汙染：測試可 patch `engine.agent_bridge.X`）。
+        Game-RPG 缺席時回 None，不讓 agent 操作崩潰。
         """
         writer = getattr(self, "_agent_writer_cache", None)
         if writer is None:
             import importlib
 
-            root = (
-                Path(__file__).resolve().parent.parent.parent.parent.parent.parent
-                / "apps"
-                / "game-rpg"
-            )
-            root_str = str(root)
+            from game.game_rpg_path import resolve_game_rpg_root
+
+            root = resolve_game_rpg_root()
+            if root is None:
+                return None
+            root_str = str(root.path)
             if root_str not in sys.path:
                 sys.path.insert(0, root_str)
             bridge_mod: Any = importlib.import_module("engine.agent_bridge")
@@ -1324,6 +1325,8 @@ class AngelaAutonomousAgent:
         """agent 軸值快照（action/move_forward/move_yaw/combat/priority）。"""
         try:
             writer: Any = self._agent_writer()
+            if writer is None:
+                return {}
             snapshot: Dict[str, Any] = writer.snapshot()
             return snapshot
         except Exception as e:
