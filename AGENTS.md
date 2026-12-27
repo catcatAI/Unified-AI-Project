@@ -89,7 +89,7 @@ pre-commit run --all-files
 > (5,085 / 4,717 / 4,734 / … / 5,432 / …) is a dated milestone at the time of
 > that NOTE. The current authoritative count is **10,870 collected (tests/), 0
 > errors** (re-verified 2026-11-26; full testpaths
-> `pytest tests/ apps/backend/tests/ apps/game-rpg/tests/ scripts/`: **11,632
+> `pytest tests/ apps/backend/tests/ scripts/`: **11,632
 > collected / 11,527 passed / 112 skipped**, 0 failed).
 
 > ✅ **NOTE (Updated 2026-06-29)**: Extended session now **158+ commits** (Jun

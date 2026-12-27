@@ -50,7 +50,7 @@ def _tree(root: Path, agents_note: str | None = None) -> Path:
             "> 📌 **NOTE CHAIN IS A HISTORICAL CHANGELOG**\n>\n"
             "> that NOTE. The current authoritative count is **9,242 collected (tests/), 0\n"
             "> errors** (re-verified 2026-11-08; full testpaths\n"
-            "> `pytest tests/ apps/backend/tests/ apps/game-rpg/tests/ scripts/`: **10,004\n"
+            "> `pytest tests/ apps/backend/tests/ scripts/`: **10,004\n"
             "> collected**, and `pytest tests/ apps/backend/tests/` = **9,561 passed / 107\n"
             "> skipped / 0 failed**).\n"
         ),
@@ -114,7 +114,7 @@ def test_a_rewrapped_paragraph_is_still_found(sync, tmp_path):
         "> that NOTE. The current authoritative count is\n"
         "> **9,242 collected (tests/), 0 errors**\n"
         "> (re-verified 2026-11-08; full testpaths\n"
-        "> `pytest tests/ apps/backend/tests/ apps/game-rpg/tests/ scripts/`:\n"
+        "> `pytest tests/ apps/backend/tests/ scripts/`:\n"
         "> **10,004 collected / 9,561 passed / 107 skipped / 0 failed**).\n"
     )
     root = _tree(tmp_path / "repo", agents_note=rewrapped)

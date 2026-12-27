@@ -59,8 +59,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # others are quoted in the documentation.
 SCOPES = {
     "tests": ["tests/"],
-    "ci": ["tests/", "apps/backend/tests/", "apps/game-rpg/tests/"],
-    "full": ["tests/", "apps/backend/tests/", "apps/game-rpg/tests/", "scripts/"],
+    "ci": ["tests/", "apps/backend/tests/"],
+    "full": ["tests/", "apps/backend/tests/", "scripts/"],
 }
 
 # The authoritative baseline (collected counts), refreshed by --update.
@@ -200,7 +200,7 @@ def sync_docs(
         AGENTS_NOTE,
         f"> that NOTE. The current authoritative count is **{tests_collected:,} collected"
         f" (tests/), 0 errors** (re-verified {today}; full testpaths"
-        f" `pytest tests/ apps/backend/tests/ apps/game-rpg/tests/ scripts/`:"
+        f" `pytest tests/ apps/backend/tests/ scripts/`:"
         f" **{full_collected:,} collected / {passed:,} passed / {skipped:,} skipped**, 0 failed).",
         "AGENTS.md",
         misses,
@@ -226,8 +226,7 @@ def sync_docs(
         r"    evidence: [\d,]+ passed, [\d,]+ skipped, 0 failed（[^）]*）\n"
         r"    last_verified: \"[\d-]+\"",
         f"    evidence: {passed:,} passed, {skipped:,} skipped, 0 failed"
-        f"（{today} 測試數量同步批次全 testpaths 實測：tests/＋apps/backend/tests/＋"
-        f"apps/game-rpg/tests＋scripts）\n"
+        f"（{today} 測試數量同步批次全 testpaths 實測：tests/＋apps/backend/tests/＋scripts）\n"
         f'    last_verified: "{today}"',
         "docs/status_matrix.yaml",
         misses,

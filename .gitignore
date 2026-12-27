@@ -171,11 +171,6 @@ tmp/
 scripts/tests/
 # One-shot game-data maintenance/audit scripts (underscore prefix = throwaway)
 scripts/_*.py
-# Game project (apps/game-rpg) — track code, ignore runtime/backup data
-apps/game-rpg/data/*
-!apps/game-rpg/data/game_cards.json
-!apps/game-rpg/data/game_supplement.json
-!apps/game-rpg/data/world_clock.json
 # Root binary (Angela CLI)
 /acli.exe
 apps/backend/test_results/

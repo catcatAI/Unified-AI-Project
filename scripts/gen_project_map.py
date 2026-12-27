@@ -816,7 +816,7 @@ def block_orphans(root, files, trees=None, script_entries=None):
         if rel.startswith("scripts/"):
             continue  # 工具檔本就不生產，不入候選
         if not rel.startswith(("apps/backend/src/", "packages/")):
-            continue  # 非生產碼區（含 apps/game-rpg/tests 等）不入候選
+            continue  # 非生產碼區（獨立 game 專案已遷出 repo）不入候選
         if "tests" in rel.split("/"):
             # 只會剩 packages/*/tests（慣例 tests/ 已在上一步出界）：
             # 測試非生產碼，整批豁免但列檔名留證（曾漏進 L1 的位置）

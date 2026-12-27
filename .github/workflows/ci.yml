@@ -119,12 +119,10 @@ jobs:
         env:
           ANGELA_HARDWARE_PROFILE: high_performance_desktop
       - name: Tests (Python)
-        # 2026-10-15: 承接 AGENTS 標準範圍（tests/ + apps/backend/tests/ +
-        # apps/game-rpg/tests/）。此前 CI 只跑 tests/，backend/game 兩棵
-        # 測試樹在 CI 上永不執行（隱藏範圍）；backend 另缺獨立 path
-        # bootstrap（apps/backend/tests/conftest.py 同日補上）
+        # 2026-10-15: 承接 AGENTS 標準範圍（tests/ + apps/backend/tests/）；
+        # Game-RPG 已遷出為 sibling 獨立專案，其測試由 Game-RPG 自行運行。
         run: |
-          pytest tests/ apps/backend/tests/ apps/game-rpg/tests/ --timeout=60 --cov=apps/backend/src --cov-report=term-missing -q
+          pytest tests/ apps/backend/tests/ --timeout=60 --cov=apps/backend/src --cov-report=term-missing -q
         env:
           ANGELA_HARDWARE_PROFILE: high_performance_desktop
       - name: Test isolation guard (random combination)
