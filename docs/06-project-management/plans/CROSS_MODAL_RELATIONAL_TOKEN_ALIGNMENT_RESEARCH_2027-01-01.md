@@ -150,3 +150,152 @@ z_i \mapsto f_m(z_i) + \epsilon_i^{(m)}
 - 本文件保存第一輪研究定位；每篇論文需在後續全文審查時補上精確方法、資料集、評估設定、限制與正式出版資訊。
 - 研究假說、文獻已知事實、實驗觀察、推論與未驗證事項必須分開記錄。
 - 既有 `docs/multimodal/MULTIMODAL_PIPELINE.md` 描述的是專案既有 vision/audio pipeline 與 shared latent space；本研究是新的研究問題，不能將既有 pipeline 的完成狀態當成本研究已實作或已驗證。
+
+
+---
+
+# 10. 第二階段文獻審查與新穎性判定（2027-01-01）
+
+> 本節是對第一輪初篩的全文／正式出版資訊補充。範圍：截至 2027-01-01 可查得的核心先例與理論基線。這是文獻審查結論，不代表已完成實驗或數學證明。
+
+## 10.1 最直接先例：ReLATE
+
+**ReLATE: Learning Relative Representations for Post-Hoc Multimodal Alignment**，Shiwon Kim、JaeSeong Hong、Yu Rang Park，arXiv:2605.16834，v1 於 2026-05-16 提交，v2 於 2026-11-01 修訂。arXiv 頁面標示已投稿 IEEE；截至本文件日期，不把它描述成已正式接受的期刊論文。
+
+其方法已直接覆蓋「token/local feature 以相對關係表示，再用於跨模態對齊」：
+1. 凍結獨立預訓練的 vision 與 language encoder。
+2. 在各模態特徵空間內學習 modality-specific anchors。
+3. 每個 image patch / text token 與該模態 anchors 計算 cosine similarity，形成 token × anchor 相對表示。
+4. 以 Anchor-wise Similarity Pooling 對每個 anchor 分別加權聚合 token 證據。
+5. 使用配對 image-text 樣本的 sample-level symmetric contrastive objective，聯合學習兩邊 anchors；不使用 patch-word 對應標註或 local alignment loss。
+6. 在推論時，保留 patch 級 relative representation，應用於 segmentation 與 phrase grounding。
+
+**判定：**這是本構想最直接的先例。它已經證明相對 anchor 座標可承載局部 token 證據，且能用於細粒度視覺－文字任務。因此，「以 token 的相對關係而非原始 embedding 進行跨模態對齊」不能作為本研究的新穎性主張。
+
+**尚存差異：**ReLATE 的座標由可學習 anchors 定義，並以配對樣本訓練 anchors；本研究原始直覺則可能是每個 token 相對於當前離散集合內其他 token 的內生關係結構，並希望直接恢復 token-to-token correspondence。兩者不同，但這個差異本身尚不足以構成貢獻，必須證明它提供了 ReLATE 沒有的可識別性、監督效率或跨模態泛化能力。
+
+## 10.2 相對表示的先行基礎：不是 2026 年才出現
+
+- **Relative Representations Enable Zero-Shot Latent Space Communication**（Moschella et al., ICLR 2023）：以樣本對固定 anchors 的相似度作為替代座標，利用角度／等距不變性促進不同 latent spaces 的溝通。相對表示本身已有成熟先例。
+- **ASIF: Coupled Data Turns Unimodal Models to Multimodal without Training**（Norelli et al., NeurIPS 2023）：以少量配對 image-text data 作為共同 anchors，不訓練即可建立共同表示；每一維可解釋為輸入對某個多模態資料項目的相似度。
+- **Weakly Supervised Vision-and-Language Pre-training with Relative Representations（RELIT）**（Chen et al., ACL 2023）：以少量配對 image-text pairs 作 anchors，將未配對影像與文字表示成對 anchors 的相似度，進行弱監督檢索／生成與預訓練。
+
+這些工作與 ReLATE 構成連續的研究脈絡：relative representation、paired reference anchors、token-level anchor evidence。不能將「使用 anchors 建立相對座標」重新包裝成新概念。
+
+## 10.3 集合內關係指紋的數學位置：距離剖面與圖匹配已有先例
+
+將原始想法具體化為：
+`R_i = { phi(x_i,x_j; X) : j != i }`
+後，必須先區分三種完全不同的資料結構：
+
+**A. 無序距離多重集合**
+若 `phi(x_i,x_j)=d(x_i,x_j)`，而不保留其他 token 的身份或順序，則 `R_i` 是 token 到集合其他點的距離剖面／局部距離分布。這與 **Local Distance Distributions (LDD)** 有直接數學重疊。2026 年的 **Identifiable Alignment of Unpaired Representations**（Syrota et al., arXiv:2611.11460）明確將每個點到隨機其他表示的距離分布作為指紋，並以 LDD 線性規劃及 Gromov–Wasserstein (GW) coupling 尋找跨集合對應。論文還指出：兩點若有相同 LDD，LDD 方法就可能無法區分；完整 GW 保留更多兩兩關係，但優化非凸。
+
+**B. 完整兩兩關係矩陣**
+若保留所有 token pair 的關係，便得到距離矩陣／關係矩陣。跨模態對應可寫成尋找 coupling 或 permutation，使兩邊的 pairwise relations 一致。這正是 graph matching、Gromov–Wasserstein、Graph Optimal Transport 等方法的核心形式。**Graph Optimal Transport for Cross-Domain Alignment**（Chen et al., ICML 2020）已將跨域 entity alignment 寫成 node matching 與 edge-structure matching，並用 Wasserstein／Gromov–Wasserstein 推斷對應。
+
+**C. 可學習 reference anchors**
+若每個 token 對一組 anchors 計算相似度，則屬於 relative representations；ReLATE 已將此方式推進到 patch/token 級局部證據與跨模態對齊。
+
+因此，若 `R_i` 只是距離多重集合，它與 LDD 重疊；若保留完整兩兩關係，它與 GW／圖匹配重疊；若改用 learnable anchors，它與 relative representation／ReLATE 重疊。**目前尚未找到足以支持「這種一般性表示是全新」的證據。**
+
+## 10.4 其他已核驗的關鍵鄰近研究
+
+| 研究 | 已核驗定位 | 對本研究的意義 |
+|---|---|---|
+| Graph Optimal Transport for Cross-Domain Alignment（Chen et al., ICML 2020） | 跨域 entities 建圖，分別用 WD 匹配節點、GWD 匹配邊關係 | token correspondence + pairwise structure matching 已是明確研究路線 |
+| Position: The Platonic Representation Hypothesis（Huh et al., ICML 2024） | 跨模型／跨模態表示可能呈現相似的資料點幾何 | 提供共享幾何的動機，但不是保證；須檢查資料與模型條件 |
+| STRUCTURE（Gröger et al., NeurIPS 2025） | 凍結單模態 encoder，以鄰域幾何正則化少量配對資料的對齊 | 鄰域幾何保留已具正式會議成果 |
+| Learning Shared Representations from Unpaired Data / SUE（Yacobi et al., NeurIPS 2025） | 從各模態獨立建構的 random-walk matrices 做 spectral embedding，主要依賴 unpaired data，再用極少 paired samples 對齊 | 不依賴逐樣本配對的模態內關係結構，已經可以建立共享表示 |
+| AlignMamba（Li et al., CVPR 2025） | Optimal Transport 學習跨模態 token-level correspondences，MMD 處理全局分布差異 | 直接 token matching 的重要基線 |
+| Shared Geometry as a Rosetta Stone（Schnaus et al., 2026, arXiv:2610.09411） | Wasserstein Procrustes + 幾何初始化，在無 paired examples 下對齊獨立 embedding sets；使用 CKA／cluster geometry 與 assignment | 無配對跨模態幾何對齊已有新進展，但論文指出主要恢復的是 coarse structure |
+| Identifiable Alignment of Unpaired Representations（Syrota et al., 2026, arXiv:2611.11460） | pullback data metric、metric-measure spaces、GW/LDD coupling；以資料分布是否打破所有對稱性刻畫 alignment map 的可識別性 | 與「每個點相對集合其他點的距離指紋」極接近，且提供明確可識別性理論 |
+| Leaving the Cave by Breaking the Symmetry（Riemenschneider & Frank, 2026, arXiv:2610.38509） | 受控雙語 Transformer 中，關係結構可排除替代 entity 對應；共享子空間本身不保證 token/entity alignment | 直接支持必須研究對稱性、關係充分性與 token-level identifiability |
+| HeRA / Mind the Heads（Caffagni et al., 2026, arXiv:2606.23885；後續版本標示 NeurIPS 2026） | 以 mutual kNN 拓撲訊號在 attention-head 級別對齊視覺與語言表示 | 局部鄰域拓撲已進入 MLLM head-level alignment |
+
+另：**Meaning Representations from Trajectories in Autoregressive Models** 已正式發表於 ICLR 2024（不是僅 2023 preprint）；它用 autoregressive continuation trajectories 的分布作語義表示，並延伸至多模態模型。它屬於 distributional/trajectory 表示的鄰近路線，不是本研究的直接 token-set distance fingerprint 先例。
+
+## 10.5 兩個核心問題的正式回答
+
+### 問題一：學界是否已有「每個 token 相對於同一離散集合其他 token 的關係指紋」先例？
+
+**回答：廣義上有，狹義的完全相同形式尚未確認。**
+
+- 「相對 anchors 的表示」：已有 ICLR 2023、ASIF、RELIT、ReLATE。
+- 「token-level 相對 anchor 證據」：ReLATE 已直接涵蓋 patch/token × learnable-anchor similarity、anchor-wise token pooling 及 patch 級推論。
+- 「每個點相對集合其他點的距離分布」：LDD 已涵蓋。
+- 「完整集合內 pairwise relations 尋找跨集合對應」：GW、graph matching、GOT 已涵蓋。
+- 「無配對跨模態共享幾何」：SUE、Wasserstein Procrustes 等已涵蓋。
+- 「關係結構何時足以唯一識別 entity/token」：2026 年的 Relational Identifiability 與 NGMA 工作已開始直接處理。
+
+因此，不應宣稱「學界尚未做過集合內關係式跨模態對齊」。比較準確的說法是：**尚待核對是否存在一種特定的 token-level、多關係／高階／上下文條件化關係指紋，能在上述方法失效的條件下，仍以可識別方式恢復跨模態 token correspondence。**
+
+### 問題二：它能否真的辨識對應，比既有方法更可靠？
+
+**回答：理論上有條件可行；但目前沒有證據證明原構想能優於既有方法。**
+
+必要條件至少包括：
+1. 各模態的 token 集合必須對應到可比較的潛在事件／概念／結構，而非只是任意切分的序列位置。
+2. 所選關係 `phi` 必須在跨模態轉換下保留足夠訊號；原始差分向量通常不能直接跨不同座標系比較。
+3. 關係結構必須能區分目標 token。若兩點有相同距離剖面，或整體關係圖存在非平凡 automorphism，單靠這些關係無法唯一判定對應。
+4. tokenization、時間尺度、粒度與對應數量需允許 many-to-many／partial matching；不能預設每個 token 都有唯一對應。
+5. 必須有獨立 ground truth 或可靠評估協議，避免把「關係相似」循環定義成「語義相同」。
+
+目前文獻已證明：距離／幾何結構可提供跨模態對應線索；在明確假設與對稱性被打破時，無配對 alignment 可以可識別。但這不等於任意多模態 token 的內部關係都共享同一結構，也不等於真實音訊、影像、文字中的 token 可直接一對一對齊。
+
+## 10.6 原構想剩餘可研究的具體問題
+
+研究焦點應從「發明一種新的相對表示」改為：
+
+> **在不同模態的離散 token 集合之間，何種最小的內生關係資訊（pairwise、typed/directed、temporal、context-conditioned 或 higher-order relations），足以在無逐 token 配對監督下，恢復可識別的局部／事件對應？它在何種對稱性、集合污染、粒度差異與模態特有變化下失效？**
+
+可能值得研究的差異不再是「距離集合」本身，而是經實驗證明的下列任一點：
+- 關係是有方向、有類型、帶時間或上下文條件的，而不是純 scalar distance。
+- token 指紋包含高階局部子圖／超圖／關係 motif，能區分 pairwise distance profile 無法區分的點。
+- 可在不同 token 數量、缺失、partial overlap、many-to-many 對應下恢復對應，並有明確不確定性。
+- 在 ReLATE 所需 paired sample supervision 之外，能以更少配對甚至無配對資料工作；但必須與 NGMA、SUE、GW 等無配對方法公平比較。
+- 不只在 image-text，而是在 audio-image-text 等異質模態上，對事件層級的局部對應有可重現增益。
+
+這些都是候選研究問題，不是已證實的新穎性。
+
+## 10.7 建議的下一階段最小實驗（不是本階段未完成項）
+
+下一階段只需一個可否證的合成實驗，不先做大型模型整合：
+1. 產生同一 latent event set 的兩至三個模態觀測，模態間施加不同旋轉、非線性變換、尺度、噪聲與不同 token 數量。
+2. 對每個 token 建立三種候選描述：距離剖面/LDD、完整 pairwise relation graph、typed/directed/temporal higher-order signature。
+3. 以相同資料條件比較 raw cosine、ReLATE 類 anchor-relative baseline、STRUCTURE/kNN、GW/NGMA、SUE 類 spectral baseline。
+4. 加入可控 automorphism、重複概念、上下文交換、缺失 token、outlier pollution 與 many-to-many ground truth。
+5. 報告 correspondence Top-1/MRR、partial matching F1、錯誤對齊率、校準後的不確定性、計算成本。
+6. 先驗停止條件：若高階／typed relation 在控制參數量與資料量後，未能在任何清楚界定的困難條件下超越 LDD/GW/ReLATE/SUE 基線，就停止把它當作獨立新方法，保留為既有方法的表示分析或應用研究。
+
+## 10.8 本階段結案判定
+
+| 項目 | 結論 |
+|---|---|
+| 既有相對表示／anchor-based alignment 是否存在 | **是，且早於 2026** |
+| token-level relative anchor 對齊是否存在 | **是，ReLATE 是直接先例** |
+| 集合內距離剖面是否存在 | **是，LDD** |
+| 完整 pairwise relation matching 是否存在 | **是，GW／graph matching／GOT** |
+| 無配對跨模態對齊是否存在 | **是，SUE、Wasserstein Procrustes 等** |
+| 關係結構可識別性是否有人研究 | **是，NGMA 與 Relational Identifiability** |
+| 原始構想是否已證明為新方法 | **否** |
+| 是否證明原構想無研究價值 | **否** |
+| 是否值得進入最小形式化／反證實驗 | **有條件值得；研究問題必須收斂到現有方法未解的失敗條件** |
+
+**本階段狀態：文獻定位與兩個核心問題的初步研究結案。** 目前最重要的結論不是「找到一個新方法」，而是確認原始廣義構想與多條既有研究路線高度重疊，尤其 ReLATE、LDD、GW/NGMA。後續若要形成研究貢獻，必須以明確的失敗條件、可識別性或高階關係增益作為切入點。
+
+### 本節主要核驗來源
+
+- ReLATE, arXiv:2605.16834 v2 (2026-11-01): https://arxiv.org/abs/2605.16834
+- Relative Representations Enable Zero-Shot Latent Space Communication, ICLR 2023: https://openreview.net/forum?id=SrC-nwieGJ
+- ASIF, NeurIPS 2023: https://proceedings.neurips.cc/paper_files/paper/2023/hash/3186591903d9db31770ad131adb5ceb4-Abstract.html
+- RELIT, ACL 2023: https://aclanthology.org/2023.acl-long.464/
+- Graph Optimal Transport for Cross-Domain Alignment, ICML 2020: https://proceedings.mlr.press/v119/chen20e.html
+- STRUCTURE, NeurIPS 2025: https://proceedings.neurips.cc/paper_files/paper/2025/hash/dee8f820d86aca28ab0328a9243020f9-Abstract-Conference.html
+- SUE, NeurIPS 2025: https://proceedings.nips.cc/paper_files/paper/2025/hash/429b76977aa377ed6dff3b91e9163b40-Abstract-Conference.html
+- AlignMamba, CVPR 2025: https://arxiv.org/abs/2412.00833
+- Shared Geometry as a Rosetta Stone, arXiv:2610.09411: https://arxiv.org/abs/2610.09411
+- Identifiable Alignment of Unpaired Representations, arXiv:2611.11460: https://arxiv.org/abs/2611.11460
+- Leaving the Cave by Breaking the Symmetry, arXiv:2610.38509: https://arxiv.org/abs/2610.38509
+- HeRA, arXiv:2606.23885: https://arxiv.org/abs/2606.23885
+- Meaning Representations from Trajectories in Autoregressive Models, ICLR 2024: https://proceedings.iclr.cc/paper_files/paper/2024/hash/ac1887299ee703ba4e54f8c102161213-Abstract-Conference.html
