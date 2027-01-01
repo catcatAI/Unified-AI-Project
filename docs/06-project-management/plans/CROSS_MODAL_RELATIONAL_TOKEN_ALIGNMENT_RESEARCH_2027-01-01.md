@@ -299,3 +299,8 @@ z_i \mapsto f_m(z_i) + \epsilon_i^{(m)}
 - Leaving the Cave by Breaking the Symmetry, arXiv:2610.38509: https://arxiv.org/abs/2610.38509
 - HeRA, arXiv:2606.23885: https://arxiv.org/abs/2606.23885
 - Meaning Representations from Trajectories in Autoregressive Models, ICLR 2024: https://proceedings.iclr.cc/paper_files/paper/2024/hash/ac1887299ee703ba4e54f8c102161213-Abstract-Conference.html
+
+
+## Follow-up: temporal/context-conditioned partial alignment
+
+A separate synthetic probe now tests whether preserving context-indexed typed/directed graph slices helps partial alignment with unmatched target distractors. Its result and limits are recorded in [TEMPORAL_CONTEXT_PARTIAL_ALIGNMENT_RESULTS_2027-01-02.md](TEMPORAL_CONTEXT_PARTIAL_ALIGNMENT_RESULTS_2027-01-02.md). This is a follow-up representation study, not evidence that the two-hop profile is superior to full graph matching: the context profile lost to the context-aware partial QAP in all tested noise conditions. Context retention showed a narrow benefit over static pooling only at 20% relation noise.

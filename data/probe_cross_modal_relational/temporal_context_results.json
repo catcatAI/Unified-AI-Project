@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "experiment": "temporal_context_conditioned_partial_alignment",
+  "seed": 20270102,
+  "trials_per_condition": 80,
+  "source_nodes": 10,
+  "target_nodes": 12,
+  "unmatched_target_nodes": 2,
+  "contexts": 3,
+  "relation_channels": 2,
+  "shared_information": "context methods share the same context-indexed typed directed adjacency; static baseline receives its context-pooled version",
+  "conditions": [
+    {
+      "edge_noise": 0.0,
+      "trials": 80,
+      "methods": {
+        "context_profile": {
+          "top1_accuracy": 0.9862500000000001,
+          "ci95_bootstrap": [
+            0.97625,
+            0.9949999999999999
+          ]
+        },
+        "context_graph_qap_partial": {
+          "top1_accuracy": 1.0,
+          "ci95_bootstrap": [
+            1.0,
+            1.0
+          ]
+        },
+        "static_pooled_graph_qap_partial": {
+          "top1_accuracy": 1.0,
+          "ci95_bootstrap": [
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "paired_profile_minus_context_qap": {
+        "mean_difference": -0.013749999999999998,
+        "ci95_bootstrap": [
+          -0.024999999999999994,
+          -0.004999999999999999
+        ],
+        "profile_advantage_supported": false
+      },
+      "paired_context_qap_minus_static_qap": {
+        "mean_difference": 0.0,
+        "ci95_bootstrap": [
+          0.0,
+          0.0
+        ],
+        "context_advantage_supported": false
+      }
+    },
+    {
+      "edge_noise": 0.1,
+      "trials": 80,
+      "methods": {
+        "context_profile": {
+          "top1_accuracy": 0.9262499999999999,
+          "ci95_bootstrap": [
+            0.89875,
+            0.9512500000000002
+          ]
+        },
+        "context_graph_qap_partial": {
+          "top1_accuracy": 0.99875,
+          "ci95_bootstrap": [
+            0.9962499999999999,
+            1.0
+          ]
+        },
+        "static_pooled_graph_qap_partial": {
+          "top1_accuracy": 0.9962499999999999,
+          "ci95_bootstrap": [
+            0.9912500000000002,
+            1.0
+          ]
+        }
+      },
+      "paired_profile_minus_context_qap": {
+        "mean_difference": -0.07249999999999998,
+        "ci95_bootstrap": [
+          -0.09875,
+          -0.0475
+        ],
+        "profile_advantage_supported": false
+      },
+      "paired_context_qap_minus_static_qap": {
+        "mean_difference": 0.0024999999999999996,
+        "ci95_bootstrap": [
+          0.0,
+          0.006249999999999999
+        ],
+        "context_advantage_supported": false
+      }
+    },
+    {
+      "edge_noise": 0.2,
+      "trials": 80,
+      "methods": {
+        "context_profile": {
+          "top1_accuracy": 0.82875,
+          "ci95_bootstrap": [
+            0.7949999999999999,
+            0.8625
+          ]
+        },
+        "context_graph_qap_partial": {
+          "top1_accuracy": 0.99375,
+          "ci95_bootstrap": [
+            0.9887499999999999,
+            0.99875
+          ]
+        },
+        "static_pooled_graph_qap_partial": {
+          "top1_accuracy": 0.9737500000000001,
+          "ci95_bootstrap": [
+            0.9600000000000002,
+            0.9850000000000001
+          ]
+        }
+      },
+      "paired_profile_minus_context_qap": {
+        "mean_difference": -0.16499999999999998,
+        "ci95_bootstrap": [
+          -0.19875,
+          -0.1325
+        ],
+        "profile_advantage_supported": false
+      },
+      "paired_context_qap_minus_static_qap": {
+        "mean_difference": 0.019999999999999997,
+        "ci95_bootstrap": [
+          0.009999999999999998,
+          0.03125
+        ],
+        "context_advantage_supported": true
+      }
+    }
+  ],
+  "interpretation_guard": "Context-aware QAP and context profile receive the same context-indexed graph; static QAP receives the pooled graph. QAP uses all edge-level information; paired intervals, not point estimates, govern claims."
+}
